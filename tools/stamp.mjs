@@ -3,12 +3,21 @@ import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
-const files = ['index.html', 'manifest.webmanifest', ...['js', 'vendor', 'icons'].flatMap(d => readdirSync(d).filter(f => /\.(js|png)$/.test(f)).map(f => `${d}/${f}`))];
-const h = createHash('sha256'); for (const f of files) h.update(f).update(/\.png$/.test(f) ? readFileSync(f) : readFileSync(f, 'utf8').replace(/\r\n/g, '\n'));
-const v = h.digest('hex').slice(0, 12), list = ['./', ...files.filter(f => f !== 'index.html').map(f => './' + f)];
+const ls = (d, re) => readdirSync(d).filter(f => re.test(f)).sort().map(f => `${d}/${f}`);
+const files = ['index.html', 'manifest.webmanifest', ...['js', 'vendor', 'icons'].flatMap(d => ls(d, /\.(js|png)$/))], tex = ls('tex', /\.(jpg|png|h)$/);
+const text = /\.(js|html|webmanifest)$/, hash = list => { const h = createHash('sha256'); for (const f of list) h.update(f).update(text.test(f) ? readFileSync(f, 'utf8').replace(/\r\n/g, '\n') : readFileSync(f)); return h.digest('hex').slice(0, 12); };
+const v = hash(files), t = hash(tex), list = ['./', ...files.filter(f => f !== 'index.html').map(f => './' + f)];
+// Карты планет (~16 МБ) лежат в отдельном хранилище: заполняется по мере загрузки и не сбрасывается, когда меняется только код
 writeFileSync('sw.js', `// Собрано tools/stamp.mjs, вручную не менять
-const V = 'star-flight-${v}', FILES = ${JSON.stringify(list)};
+const V = 'star-flight-${v}', T = 'star-flight-tex-${t}', FILES = ${JSON.stringify(list)};
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('star-flight-') && n !== V).map(n => caches.delete(n)))).then(() => self.clients.claim())));
-self.addEventListener('fetch', e => { if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return; e.respondWith(caches.open(V).then(c => c.match(e.request, { ignoreSearch: true })).then(r => r || fetch(e.request))); });
-`); console.log(v, files.length);
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('star-flight-') && n !== V && n !== T).map(n => caches.delete(n)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  const tex = u.pathname.includes('/tex/');
+  e.respondWith(caches.open(tex ? T : V).then(async c => {
+    const hit = await c.match(e.request, { ignoreSearch: true }); if (hit) return hit;
+    const r = await fetch(e.request); if (tex && r.status === 200) e.waitUntil(c.put(e.request, r.clone()).catch(() => {})); return r;
+  }));
+});
+`); console.log(v, t, files.length, tex.length);

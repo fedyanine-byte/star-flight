@@ -50,14 +50,5 @@ export function makeTextures(aniso) {
     const s = t < 0.68 ? t / 0.68 : (1 - t) / 0.32;
     rip[i] = s * s * (3 - 2 * s) * (0.45 + 0.8 * b[i]) + c[i] * 0.10;
   }
-  // Волны: сумма бегущих синусов с целыми волновыми числами
-  const wav = new Float32Array(N * N), R = rng(99), sin = new Float32Array(N);
-  for (let i = 0; i < N; i++) sin[i] = Math.sin(i / N * Math.PI * 2);
-  for (let w = 0; w < 46; w++) {
-    const k = 2 + Math.floor(Math.pow(R(), 1.6) * 40), an = (R() - 0.5) * 2.5 + 0.5;
-    const kx = Math.round(Math.cos(an) * k), ky = Math.round(Math.sin(an) * k), ph = Math.floor(R() * N), A = 1 / Math.pow(k + 1, 1.05);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) wav[y * N + x] += A * sin[(kx * x + ky * y + ph) & (N - 1)];
-  }
-  for (let i = 0; i < N * N; i++) wav[i] = 0.5 + wav[i] * 0.22;
-  return { noise: tex(n, 1), ripple: slopes(rip, 2.6, aniso), wave: slopes(wav, 9, aniso) };
+  return { noise: tex(n, 1), ripple: slopes(rip, 2.6, aniso) };
 }

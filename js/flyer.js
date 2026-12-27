@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Флайер собран из лофтов: сечения вдоль корпуса, профиль крыла от корня к законцовке.
+// Корабль собран из лофтов: сечения вдоль корпуса, профиль крыла от корня к законцовке.
 function loft(rings, close = true) { // rings: массив колец одинаковой длины
   const n = rings[0].length, pos = [], uv = [], idx = [];
   rings.forEach((r, i) => r.forEach((p, j) => { pos.push(...p); uv.push(j / (n - 1), i / (rings.length - 1)); }));
@@ -28,117 +28,73 @@ const wing = st => {
   const g = loft(st.map(([x, y, z, c, t, vx = 0]) => foil.map(([u, h]) => [x + h * t * vx, y + h * t * (1 - Math.abs(vx)), z + u * c])));
   return g;
 };
-function panelTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d');
-  g.fillStyle = '#e9e6e0'; g.fillRect(0, 0, 1024, 1024);
-  let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 90; i++) { const l = 205 + R() * 40 | 0; g.fillStyle = `rgba(${l},${l - 3},${l - 8},.55)`; g.fillRect(R() * 1024, R() * 1024, 40 + R() * 160, 30 + R() * 120); }
-  g.strokeStyle = 'rgba(50,48,46,.6)'; g.lineWidth = 1.6;
-  for (let i = 0; i < 15; i++) { const y = 40 + i * 68; g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke(); }
-  for (let i = 0; i < 46; i++) { const x = (R() * 16 | 0) * 64, y = 40 + (R() * 14 | 0) * 68; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 68); g.stroke(); }
-  for (let i = 0; i < 60; i++) { // потёртости от песка
-    const y = R() * 1024, x = R() * 1024, L = 40 + R() * 160, q = g.createLinearGradient(x, y, x, y + L);
-    q.addColorStop(0, 'rgba(120,86,56,.28)'); q.addColorStop(1, 'rgba(120,86,56,0)'); g.fillStyle = q; g.fillRect(x, y, 2 + R() * 9, L);
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+// Обшивка: цвет и карта шероховатости с рельефом швов
+function panels() {
+  const mk = () => { const c = document.createElement('canvas'); c.width = c.height = 1024; return c.getContext('2d'); }, g = mk(), h = mk(); let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#c9ccd0'; g.fillRect(0, 0, 1024, 1024); h.fillStyle = '#808080'; h.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 150; i++) { const l = 150 + R() * 90 | 0, x = (R() * 32 | 0) * 32, y = (R() * 32 | 0) * 32, w = 32 * (1 + (R() * 5 | 0)), k = 32 * (1 + (R() * 4 | 0)); g.fillStyle = `rgba(${l},${l + 2},${l + 7},.6)`; g.fillRect(x, y, w, k); const q = 105 + R() * 60 | 0; h.fillStyle = `rgb(${q},${q},${q})`; h.fillRect(x, y, w, k); g.strokeStyle = 'rgba(28,31,36,.75)'; h.strokeStyle = '#202020'; g.lineWidth = 1.5; h.lineWidth = 3; g.strokeRect(x, y, w, k); h.strokeRect(x, y, w, k); }
+  for (let i = 0; i < 70; i++) { const x = (R() * 64 | 0) * 16 + 4, y = (R() * 64 | 0) * 16 + 4; g.fillStyle = '#33383f'; g.fillRect(x, y, 10 + R() * 26, 5); h.fillStyle = '#303030'; h.fillRect(x, y, 10 + R() * 26, 5); }
+  for (let i = 0; i < 420; i++) { g.fillStyle = 'rgba(40,44,50,.8)'; g.fillRect((R() * 128 | 0) * 8, (R() * 32 | 0) * 32 + 4, 2, 2); }
+  for (let i = 0; i < 90; i++) { const y = R() * 1024, x = R() * 1024, L = 40 + R() * 200, q = g.createLinearGradient(x, y, x, y + L); q.addColorStop(0, 'rgba(38,34,32,.34)'); q.addColorStop(1, 'rgba(38,34,32,0)'); g.fillStyle = q; g.fillRect(x, y, 2 + R() * 10, L); } // копоть
+  const T = (c, srgb) => { const t = new THREE.CanvasTexture(c.canvas); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }; return [T(g, true), T(h, false)];
 }
 
 export function makeFlyer(time) {
-  const root = new THREE.Group(), map = panelTexture();
-  const M = o => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
-  const hull = M({ map, roughness: 0.38, metalness: 0.25 });
-  const dark = M({ color: 0x1b1d20, roughness: 0.5, metalness: 0.6 });
-  const accent = M({ color: 0xc8431a, roughness: 0.45, metalness: 0.2 });
-  const glass = M({ color: 0x0a0d12, roughness: 0.06, metalness: 0.9 });
-  const add = (g, m, mirror) => {
-    root.add(new THREE.Mesh(g, m));
-    if (mirror) { const b = new THREE.Mesh(g, m); b.scale.x = -1; root.add(b); }
-  };
-  // Корпус: длинный плоский нос, расширение к двигателям
-  add(loft([
-    section(0, -.12, -7.4, .04, .03, .03), section(0, -.10, -6.9, .22, .10, .09), section(0, -.05, -5.6, .50, .24, .20, .95),
-    section(0, 0, -3.8, .80, .42, .32, .9), section(0, .05, -2.0, 1.02, .58, .42, .85), section(0, .08, 0, 1.18, .66, .46, .8),
-    section(0, .08, 2.0, 1.22, .60, .44, .75), section(0, .06, 3.8, 1.05, .44, .36, .7), section(0, .05, 5.0, .80, .26, .24, .65)]), hull);
-  add(loft([section(0, .30, -4.3, .04, .02, .02), section(0, .36, -3.7, .30, .20, .12), section(0, .46, -2.6, .48, .40, .2),
-    section(0, .55, -1.3, .52, .42, .2), section(0, .62, .1, .40, .24, .2), section(0, .62, 1.3, .10, .06, .1)]), glass);
-  add(loft([section(0, .60, .5, .10, .10, .1), section(0, .68, 1.6, .22, .16, .2), section(0, .58, 3.4, .16, .10, .2), section(0, .3, 4.9, .05, .04, .1)]), dark);
-  // Хвост: тёмная решётка и тонкая световая щель
-  add(loft([section(0, .05, 4.9, .82, .275, .255, .65), section(0, .05, 5.45, .66, .19, .17, .6)]), dark);
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(1.0, .07, .05), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, .7, .15) })); slit.position.set(0, .06, 5.46); root.add(slit);
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(.34, .03, .16), dark); b.position.set(.62 * s, .60 - i * .012, 1.0 + i * .34); b.rotation.z = -.32 * s; root.add(b); }
-  // Гондолы двигателей
-  add(loft([section(1.75, -.05, -1.7, .40, .36, .34, .6), section(1.82, -.02, -.6, .58, .50, .46, .62), section(1.86, 0, 1.6, .62, .54, .48, .7),
-    section(1.84, .02, 3.8, .54, .48, .44, .85), section(1.82, .02, 5.2, .42, .40, .38, 1)], false), hull, true);
-  add(loft([section(1.75, -.05, -1.62, .36, .32, .30, .6), section(1.75, -.05, -.9, .20, .18, .18, .7)]), dark, true);
-  add(loft([section(1.82, .02, 5.0, .43, .41, .39), section(1.82, .02, 5.75, .33, .31, .30)], false), dark, true);
-  // Крылья обратной стреловидности и передние плоскости
-  add(wing([[1.9, 0, .1, 3.9, .17], [3.4, -.10, -.35, 2.7, .11], [5.6, -.34, -1.5, 1.35, .05]]), hull, true);
-  add(wing([[5.55, -.34, -1.52, 1.4, .07], [5.95, -.20, -1.75, 1.15, .05], [6.15, .25, -1.45, .55, .03]]), accent, true);
-  add(wing([[.62, .02, -4.6, 1.25, .07], [2.1, .10, -3.75, .45, .025]]), accent, true);
-  // Кили в развал
-  add(wing([[1.9, .40, 2.5, 2.5, .10, 1], [2.25, 1.2, 3.6, 1.7, .07, 1], [2.55, 1.85, 4.5, 1.0, .03, 1]]), hull, true);
-  add(wing([[2.44, 1.62, 4.18, 1.27, .05, 1], [2.56, 1.87, 4.52, 1.0, .035, 1]]), accent, true);
-  // Огни
-  const lamp = (x, y, z, col, s) => { const m = new THREE.Mesh(new THREE.SphereGeometry(s, 10, 8), new THREE.MeshBasicMaterial({ color: col })); m.position.set(x, y, z); root.add(m); };
-  lamp(-6.12, .2, -1.4, new THREE.Color(6, .3, .2), .06); lamp(6.12, .2, -1.4, new THREE.Color(.2, 5, 1), .06);
-  // Выхлоп
-  const plumeMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { uP: { value: .5 }, uTime: time },
-    vertexShader: `uniform float uP; varying vec2 vU; varying vec3 vN, vV; void main(){ vU=uv; vec3 p=position; p.z*=0.7+uP*2.6;
-      vec4 m=modelViewMatrix*vec4(p,1.); vN=normalize(normalMatrix*normal); vV=normalize(-m.xyz); gl_Position=projectionMatrix*m; }`,
-    fragmentShader: `uniform float uP,uTime; varying vec2 vU; varying vec3 vN,vV; void main(){
-      float t=vU.y, f=pow(abs(dot(normalize(vN),vV)),1.6);
-      float d=0.75+0.25*sin(t*38.0-uTime*30.0)*uP;
-      vec3 c=mix(vec3(0.7,1.7,3.8),vec3(0.12,0.45,2.2),smoothstep(0.0,0.45,t));
-      float a=f*pow(1.0-t,1.7)*d*(0.35+uP*0.9);
-      gl_FragColor=vec4(c*a,1.0);
+  const root = new THREE.Group(), [map, bump] = panels(), M = o => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
+  const hull = M({ map, bumpMap: bump, bumpScale: 1.2, roughness: 0.46, metalness: 0.30 }), plate = M({ map, bumpMap: bump, bumpScale: 1.2, color: 0x747d89, roughness: 0.42, metalness: 0.45 }), dark = M({ color: 0x15171a, roughness: 0.55, metalness: 0.7 }), accent = M({ map, bumpMap: bump, color: 0xff5a1f, roughness: 0.42, metalness: 0.25 }), steel = M({ color: 0x8b9199, roughness: 0.25, metalness: 0.95 }), glass = M({ color: 0x05080d, roughness: 0.04, metalness: 0.95, envMapIntensity: 1.6 });
+  const neon = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.6, 3.2) }), heat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.7, 0.15) });
+  const put = (p, g, m, mirror) => { p.add(new THREE.Mesh(g, m)); if (mirror) { const b = new THREE.Mesh(g, m); b.scale.x = -1; p.add(b); } }, box = (p, w, h, d, x, y, z, m, rx = 0, ry = 0, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.set(rx, ry, rz); p.add(b); return b; }, both = f => { f(-1); f(1); };
+  // Центральный корпус: узкий гранёный клин с воротом и сужением к корме
+  put(root, loft([section(0, -.16, -9.6, .05, .03, .03), section(0, -.15, -9.0, .20, .09, .08, .7), section(0, -.10, -7.2, .40, .22, .18, .62), section(0, -.04, -5.2, .62, .40, .28, .6), section(0, .02, -3.2, .86, .58, .38, .58), section(0, .06, -1.2, 1.02, .66, .46, .58), section(0, .08, 1.2, 1.06, .62, .50, .6), section(0, .08, 3.4, .96, .50, .46, .6), section(0, .06, 5.0, .70, .34, .34, .65)]), hull);
+  both(s => { // раздвоенный нос: боковые клыки со светящейся щелью
+    const g = loft([section(.62 * s, -.20, -8.3, .03, .02, .03), section(.66 * s, -.20, -7.4, .13, .08, .09, .6), section(.76 * s, -.16, -5.4, .22, .16, .18, .6), section(.96 * s, -.10, -3.0, .30, .24, .26, .6), section(1.10 * s, -.04, -.6, .26, .22, .24, .6)]); put(root, g, plate);
+    box(root, .05, .06, 3.6, .56 * s, -.10, -5.6, neon, .02, -.075 * s);
+  });
+  put(root, loft([section(0, .22, -5.7, .04, .02, .02), section(0, .30, -5.0, .27, .20, .12, .8), section(0, .44, -3.7, .45, .40, .2, .85), section(0, .56, -2.4, .48, .42, .2, .85), section(0, .64, -1.1, .36, .26, .2, .8), section(0, .66, -.2, .12, .08, .1)]), glass);
+  for (const z of [-4.35, -3.1, -1.85]) { const k = z < -4 ? [.37, .30, .36] : z < -3 ? [.475, .42, .50] : [.44, .38, .60]; const r = new THREE.Mesh(new THREE.TorusGeometry(1, .035, 5, 24, Math.PI), dark); r.scale.set(k[0], k[1], 1); r.position.set(0, k[2], z); root.add(r); } // переплёт фонаря
+  // Хребет: гребень с тепловыми решётками, антенны, люки
+  put(root, loft([section(0, .62, -.5, .10, .10, .1, .6), section(0, .74, .8, .26, .20, .2, .55), section(0, .72, 2.8, .24, .18, .2, .55), section(0, .5, 4.8, .10, .06, .1, .6)]), dark);
+  for (let i = 0; i < 6; i++) box(root, .40, .035, .13, 0, .93 - i * .012, .35 + i * .34, heat);
+  let q = 9; const R = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 44; i++) { const s = i % 2 ? 1 : -1, z = -2 + R() * 6; box(root, .06 + R() * .16, .04 + R() * .08, .10 + R() * .36, (.36 + R() * .45) * s, .60 - Math.abs(z - .5) * .03 - R() * .05, z, R() < .5 ? dark : plate, 0, 0, -.35 * s); }
+  box(root, .025, .55, .025, .22, 1.05, 2.9, steel); box(root, .025, .34, .025, -.22, .98, 3.1, steel);
+  both(s => { box(root, .06, .035, 4.6, 1.07 * s, .16, 1.0, neon); box(root, .05, .30, 1.1, 1.04 * s, .06, 3.1, dark); });
+  // Четыре мотогондолы и крылья на поворотных узлах: в космосе раскрываются крестом, в сверхсвете складываются назад
+  const plumeMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uP: { value: .5 }, uTime: time, uW: { value: 0 } },
+    vertexShader: 'uniform float uP,uW; varying vec2 vU; varying vec3 vN, vV; void main(){ vU=uv; vec3 p=position; p.z*=0.7+uP*2.6*(1.0-0.35*uW); vec4 m=modelViewMatrix*vec4(p,1.); vN=normalize(normalMatrix*normal); vV=normalize(-m.xyz); gl_Position=projectionMatrix*m; }',
+    fragmentShader: `uniform float uP,uTime,uW; varying vec2 vU; varying vec3 vN,vV; void main(){ float t=vU.y, f=pow(abs(dot(normalize(vN),vV)),1.6), d=0.70+0.30*sin(t*46.0-uTime*34.0)*uP;
+      vec3 c=mix(mix(vec3(0.9,1.8,3.8),vec3(1.5,0.85,0.75),uW),mix(vec3(0.12,0.45,2.2),vec3(0.80,0.31,0.27),uW),smoothstep(0.0,0.45,t)); float a=f*pow(1.0-t,1.7)*d*(0.35+uP*0.9)*(1.0-0.58*uW); gl_FragColor=vec4(c*a,1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-    }`
+    }` });
+  const plume = loft([[0, .27], [.35, .30], [1, .24], [1.8, .14], [2.6, .02]].map(([z, r]) => section(0, 0, z, r, r, r, 1, 24)), false), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 2, 4) }), arms = [], plumes = [], muzzles = [], flashes = [], flashMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 7, 9), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const lamps = [];
+  for (const up of [1, -1]) both(s => {
+    const a = new THREE.Group(); a.position.set(.98 * s, .10 * up, 1.9); root.add(a); const m = new THREE.Group(); m.scale.x = s; a.add(m); a.userData = { s, up }; arms.push(a);
+    put(m, loft([section(.62, 0, -2.2, .24, .22, .22, .6), section(.68, 0, -1.4, .40, .37, .37, .62), section(.70, 0, .4, .44, .41, .41, .68), section(.70, 0, 2.2, .38, .36, .36, .85), section(.70, 0, 3.0, .30, .29, .29, 1)], false), up > 0 ? hull : plate);
+    put(m, loft([section(.62, 0, -2.12, .21, .19, .19, .6), section(.62, 0, -1.4, .10, .10, .10, .7)]), dark);
+    for (const [z, r] of [[1.5, .43], [1.85, .42], [2.55, .37]]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, .035, 6, 28), z > 2 ? steel : dark); t.position.set(.70, 0, z); m.add(t); }
+    put(m, loft([section(.70, 0, 2.9, .33, .32, .32), section(.70, 0, 3.7, .25, .24, .24)], false), dark);
+    for (let i = 0; i < 8; i++) { const w = i / 8 * 6.2832, b = box(m, .05, .12, .85, .70 + Math.cos(w) * .32, Math.sin(w) * .32, 3.25, steel, 0, 0, w + 1.57); b.rotation.x = 0; } // лепестки сопла
+    const p = new THREE.Mesh(plume, plumeMat); p.position.set(.70, 0, 3.62); m.add(p); plumes.push(p); const d = new THREE.Mesh(new THREE.CircleGeometry(.23, 20), glow); d.position.set(.70, 0, 3.55); m.add(d);
+    const L = up > 0 ? 1 : .80; // крыло обратной стреловидности; нижнее короче
+    put(m, wing([[.85, 0, -1.5, 3.2, .15], [2.4 * L, .02 * up, -1.9, 2.2, .10], [4.6 * L, .05 * up, -2.7, 1.15, .06]]), up > 0 ? hull : plate); put(m, wing([[2.1 * L, .02 * up, -1.80, .55, .12], [4.55 * L, .05 * up, -2.70, .32, .075]]), accent);
+    box(m, 1.9 * L, .03, .05, 3.2 * L, .10, -1.0, neon, 0, .30); box(m, 1.9 * L, .03, .05, 3.2 * L, -.10, -1.0, neon, 0, .30);
+    const g = new THREE.Group(); g.position.set(4.65 * L, .05 * up, -2.4); m.add(g); // пушка на законцовке
+    put(g, loft([section(0, 0, -1.0, .10, .10, .10, .7), section(0, 0, -.5, .19, .19, .19, .65), section(0, 0, 1.1, .20, .20, .20, .65), section(0, 0, 1.7, .08, .08, .08, .7)]), dark);
+    for (const [r, z, l] of [[.055, -2.0, 2.2], [.085, -1.35, .5], [.075, -2.95, .28]]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 10), steel); c.rotation.x = Math.PI / 2; c.position.z = z; g.add(c); }
+    const f = new THREE.Mesh(new THREE.SphereGeometry(.34, 10, 8), flashMat.clone()); f.position.z = -3.2; f.visible = false; g.add(f); flashes.push(f); const o = new THREE.Object3D(); o.position.z = -3.3; g.add(o); muzzles.push(o);
+    const l = new THREE.Mesh(new THREE.SphereGeometry(.07, 8, 6), new THREE.MeshBasicMaterial({ color: s < 0 ? new THREE.Color(6, .3, .2) : new THREE.Color(.2, 5, 1) })); l.position.set(0, 0, 1.8); g.add(l); lamps.push(l);
   });
-  const plume = loft([[0, .27], [.35, .30], [1, .24], [1.8, .14], [2.6, .02]].map(([z, r]) => section(0, 0, z, r, r, r, 1, 24)), false);
-  const disk = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 2, 4) });
-  for (const s of [-1, 1]) {
-    const p = new THREE.Mesh(plume, plumeMat); p.position.set(1.82 * s, .02, 5.7); root.add(p);
-    const d = new THREE.Mesh(new THREE.CircleGeometry(.29, 24), disk); d.position.set(1.82 * s, .02, 5.6); root.add(d);
-  }
-  return { root, setPower: p => { plumeMat.uniforms.uP.value = p; disk.color.setRGB(0.25 + p * 1.6, 0.8 + p * 2.4, 2 + p * 4); } };
-}
-
-// Песчаная пыль и водяные брызги под флайером
-export class Spray {
-  constructor(tNoise) {
-    const n = this.n = 420; this.i = 0; this.data = [];
-    this.pos = new Float32Array(n * 3); this.info = new Float32Array(n * 4);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('info', new THREE.BufferAttribute(this.info, 4));
-    for (let k = 0; k < n; k++) this.data.push({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, max: 1, size: 1, water: 0, seed: Math.random() });
-    this.points = new THREE.Points(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { tNoise: { value: tNoise }, uPx: { value: 1 } },
-      vertexShader: `attribute vec4 info; varying vec4 vI; uniform float uPx; void main(){ vI=info; vec4 m=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*m; gl_PointSize=info.x<=0.0?0.0:min(420.0,info.x*uPx/max(1.0,-m.z)); }`,
-      fragmentShader: `uniform sampler2D tNoise; varying vec4 vI; void main(){ if(vI.y<=0.0) discard; vec2 q=gl_PointCoord-0.5; float r=length(q)*2.0;
-        float n=texture2D(tNoise,gl_PointCoord*0.22+vI.w).r; float a=smoothstep(1.0,0.15,r+(n-0.5)*0.9)*vI.y; if(a<0.004) discard;
-        vec3 c=mix(vec3(1.05,0.72,0.43),vec3(1.05,1.08,1.1),vI.z)*(0.75+0.5*n);
-        gl_FragColor=vec4(c,a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`
-    }));
-    this.points.frustumCulled = false; this.points.renderOrder = 20;
-  }
-  emit(x, y, z, vx, vy, vz, size, max, water) { Object.assign(this.data[this.i = (this.i + 1) % this.n], { x, y, z, vx, vy, vz, size, max, life: max, water }); }
-  update(dt, cx, cz) {
-    this.data.forEach((p, k) => {
-      if (p.life > 0) {
-        p.life -= dt; const f = Math.exp(-dt * 1.4); p.vx *= f; p.vz *= f; p.vy = p.vy * f - (p.water ? 9 : 1.2) * dt;
-        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      }
-      const t = Math.max(0, p.life / p.max), a = 1 - t;
-      this.pos.set([p.x - cx, p.y, p.z - cz], k * 3);
-      this.info.set([p.life > 0 ? p.size * (0.5 + a * 2.2) : 0, Math.min(1, a * 8) * t * t * (p.water ? 0.5 : 0.34), p.water, p.seed], k * 4);
-    });
-    this.points.geometry.attributes.position.needsUpdate = this.points.geometry.attributes.info.needsUpdate = true;
-  }
-  shift(dx, dz) { for (const p of this.data) { p.x += dx; p.z += dz; } }
+  // Кили и корма
+  put(root, wing([[.55, .45, 2.9, 2.0, .09, 1], [.95, 1.25, 4.0, 1.3, .06, 1], [1.18, 1.75, 4.7, .75, .03, 1]]), hull, true); put(root, wing([[1.06, 1.50, 4.35, 1.02, .05, 1], [1.19, 1.77, 4.72, .75, .035, 1]]), accent, true);
+  put(root, loft([section(0, .06, 4.9, .68, .33, .33, .65), section(0, .06, 5.5, .52, .22, .22, .6)]), dark); box(root, .80, .07, .05, 0, .07, 5.52, heat);
+  let open = 0.35, fold = 0; const pw = { v: 0.4 };
+  return { root, muzzles, flash(i) { flashes[i].visible = true; flashes[i].userData.t = 0.06; },
+    // power - тяга, warp - 0..1 сверхсвет, air - плотность воздуха, fire - идёт бой
+    update(dt, { power, warp, air, fire }) {
+      pw.v = power; plumeMat.uniforms.uP.value = power; plumeMat.uniforms.uW.value = warp; glow.color.setRGB(0.4 + power * 1.8, (0.9 + power * 2.4) * (1 - warp * 0.62), (2 + power * 4) * (1 - warp * 0.82)); const k = 1 - Math.exp(-dt * 2.6);
+      open += ((fire ? 1 : 0.30 + 0.45 * (1 - air)) * (1 - warp) - open) * k; fold += (warp - fold) * k; for (const a of arms) { const { s, up } = a.userData; a.rotation.z = s * up * (0.03 + 0.30 * open); a.rotation.y = -s * 0.30 * fold; } for (const p of plumes) p.rotation.y = 0.30 * fold; // струя всегда строго назад
+      for (const f of flashes) if (f.visible) { f.userData.t -= dt; f.scale.setScalar(0.6 + Math.random() * 0.9); if (f.userData.t <= 0) f.visible = false; }
+      const b = (time.value % 1.4) < 0.12 ? 1.9 : 0.9; for (const l of lamps) l.scale.setScalar(b); neon.color.setRGB(0.25 + power * 0.25, 1.1 + power * 0.9, 2.2 + power * 1.8);
+    } };
 }

@@ -1,9 +1,22 @@
 # Star Flight
 
-Браузерная игра: полёт от Земли к настоящим соседним звёздам, вымышленным планетам и лунам.
-Без сборки и зависимостей: Three.js лежит в `vendor/`, текстуры, рельеф и звук считаются на лету.
+A browser game: fly from Earth through the Solar System to the real neighbouring stars, fictional planets and a black hole.
+No build step and no dependencies to install: Three.js is in `vendor/`, planet maps are in `tex/`; the fictional worlds, the sea and all sounds are computed on the fly.
 
-- Запуск: `node server.mjs`, затем http://localhost:5181
-- Перед публикацией: `node tools/stamp.mjs` (обновляет список файлов и версию в `sw.js`)
+- Run: `node server.mjs`, then open http://localhost:5181
+- Before publishing: `node tools/stamp.mjs` (updates the file list and version in `sw.js`)
 
-Three.js распространяется по лицензии MIT, см. `vendor/LICENSE`.
+Three.js is distributed under the MIT licence, see `vendor/LICENSE`.
+
+## What is real and what is made up
+
+- Real data: the positions of the neighbouring stars, the distances between planets, the surface maps, and the relief of Earth, the Moon, Mars and Mercury. Fine detail between map points is generated.
+- Planets and stars are smaller than in reality, so that flying between them stays fun.
+- Made up: the relief of Venus, Io, Europa and Titan, the planets of other stars, and the black hole Hecate. City outlines on Earth follow a night photo; the streets and buildings, and the brands on the city planet Lumina, are invented.
+
+## Credits
+
+- Maps of the planets, the Moon and the Milky Way: [Solar System Scope](https://www.solarsystemscope.com/textures/), CC BY 4.0, via Wikimedia Commons; resized, with brightness and format changed
+- Relief of the Moon, Mars and Mercury: NASA (SVS, PDS)
+- Relief of Earth: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (AWS Open Data)
+- Rock and sand textures: [Poly Haven](https://polyhaven.com), CC0

@@ -114,7 +114,7 @@ export class Hel {
         col=mix(col,vec3(0.02,0.10,0.16),1.0-exp(-dist/1500.0)); gl_FragColor=vec4(col,1.); ${OUT} }` });
     this.group(O, 45000, new THREE.Mesh(g, mat), new THREE.Mesh(B.geo(), this.propMat({ uIn: { value: 1 } })));
     const at = s => dirAt(s).multiplyScalar(R + H0).add(this.P.pos);
-    this.places.push({ poi: true, sys: this.P.sys, host: this.P, name: 'Ледяной тоннель', note: 'пролететь хребет насквозь', pos: at(a0), stop: at(a0 - 2400), gates: [at(a0), at(b0)], up: D, R: 250 });
+    this.places.push({ poi: true, sys: this.P.sys, host: this.P, name: 'Ice Tunnel', note: 'fly right through the ridge', pos: at(a0), stop: at(a0 - 2400), gates: [at(a0), at(b0)], up: D, R: 250 });
   }
   // ближайшая точка оси тоннеля; p - относительно центра планеты
   axis(p, out = {}) {
@@ -151,7 +151,7 @@ export class Hel {
       fragmentShader: `varying vec3 q; varying float ph; uniform float uTime; void main(){ float e=smoothstep(5.0,14.0,abs(q.x))+smoothstep(6.0,24.0,q.z); float s=pow(0.5+0.5*sin(q.z*1.3-uTime*3.0+ph),6.0); vec3 c=vec3(0.03,0.06,0.09)+mix(vec3(0.05,0.85,1.0),vec3(0.65,0.30,1.0),0.5+0.5*sin(ph))*(e*0.75+s*0.35*smoothstep(4.0,0.0,abs(q.x))); gl_FragColor=vec4(c,1.); ${OUT} }` }));
     this.group(C, 90000, new THREE.Mesh(B.geo(), this.propMat({ uUp: { value: d0 } })), flock); this.C = C; this.d0 = d0;
     const w = v => v.clone().add(C).add(P.pos);
-    this.places.push({ poi: true, sys: P.sys, host: P, name: 'Руины города', note: 'кольцо-врата и стая скатов', pos: w(G), stop: w(put(0, -4300).addScaledVector(d0, 210)), up: d0, R: 420 });
+    this.places.push({ poi: true, sys: P.sys, host: P, name: 'City Ruins', note: 'a ring gate and a flock of sky rays', pos: w(G), stop: w(put(0, -4300).addScaledVector(d0, 210)), up: d0, R: 420 });
   }
   update(cam) { for (const e of this.groups) if (e.g.visible = cam.distanceTo(e.origin) < e.range) for (const m of e.meshes) m.material.uniforms.uRel.value.subVectors(e.origin, cam); }
   // башни не пропускают корабль; p - относительно центра планеты

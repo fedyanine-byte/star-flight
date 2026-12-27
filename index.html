@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#05070c">
 <title>Star Flight</title>
-<meta name="description" content="Полёт от Земли к настоящим соседним звёздам: ледяные горы, лавовые миры, кольца гигантов и руины. Играется прямо в браузере.">
+<meta name="description" content="Fly from Earth through the Solar System to the nearest stars: planets built from real maps, ice mountains, ruins and a black hole. Plays right in the browser.">
 <meta property="og:title" content="Star Flight">
-<meta property="og:description" content="Полёт от Земли к соседним звёздам прямо в браузере">
+<meta property="og:description" content="Fly from Earth to the nearest stars, right in your browser">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/icon-180.png">
@@ -17,10 +17,15 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#05070c;color:#eef2f6;font-family:"Bahnschrift","DIN Alternate","Roboto Condensed",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #hud,#help,#toast,.lb{position:fixed;pointer-events:none;text-shadow:0 1px 5px #000b}
-#hud{left:max(28px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));display:flex;gap:36px;font-variant-numeric:tabular-nums}
-#hud b{display:block;font-size:32px;font-weight:400;line-height:1.05;min-width:4.6ch;white-space:nowrap}
-#hud b small{font-size:16px}
-#hud span{font-size:13px;opacity:.8}
+#hud{left:max(28px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));display:flex;gap:18px;font-variant-numeric:tabular-nums}
+#hud>div{width:172px}
+#hud b{display:flex;align-items:baseline;height:34px;font-size:32px;font-weight:400;line-height:34px;white-space:nowrap}
+#hud b i{font-style:normal;width:122px;text-align:right;flex:none}
+#hud b i.s{font-size:25px}
+#hud b i u{display:inline-block;width:.56em;text-align:center;text-decoration:none}
+#hud b small{font-size:16px;margin-left:7px}
+#hud div>span{display:block;width:122px;text-align:right;font-size:13px;opacity:.8;white-space:nowrap}
+.lb{font-variant-numeric:tabular-nums}
 #help{right:max(28px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));font-size:14px;line-height:1.65;text-align:right;transition:opacity .8s}
 #help.off,#toast.off{opacity:0}
 #toast{top:16%;left:0;right:0;text-align:center;font-size:24px;transition:opacity .8s;padding:0 24px}
@@ -45,12 +50,20 @@ button.go:hover{background:#ffd49f}
 #mp p{margin:0 0 10px;font-size:15px;line-height:1.45;color:#c3cfda}
 #mp button{pointer-events:auto;display:block;width:100%;text-align:left;margin-top:8px}
 #mh{position:absolute;left:28px;bottom:24px;font-size:13px;color:#a9b7c4;pointer-events:none;right:20px}
+#mp button:not(.go){background:#0c131c}
+#mp.many{display:flex;flex-wrap:wrap;gap:6px;width:330px}
+#mp.many h1,#mp.many p{width:100%}
+#mp.many button{width:auto;margin:0}
+#mp.many button.go{width:100%}
+#aim{position:fixed;left:0;top:0;pointer-events:none;transition:opacity .4s;opacity:0}
+#aim i{position:absolute;left:-17px;top:-17px;width:32px;height:32px;border:1px solid #bfe6ffb0;border-radius:50%;clip-path:polygon(0 0,34% 0,34% 100%,66% 100%,66% 0,100% 0,100% 100%,0 100%)}
+#aim i+i{left:-2px;top:-2px;width:3px;height:3px;border:0;background:#bfe6ff;clip-path:none}
 #load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:18px;line-height:1.5;background:#05070c;z-index:4}
 #touch{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:none;gap:10px;align-items:flex-end;touch-action:none}
 #touch button{min-width:84px;min-height:56px;touch-action:none}
 #touch button.dn{background:#ffc27a;color:#1c1206}
 #err{position:fixed;inset:0;display:none;place-content:center;text-align:center;font-size:18px;padding:24px}
-@media (pointer:coarse){#touch{display:flex}#map.on~#touch{display:none}#btns{gap:6px;flex-wrap:wrap;justify-content:flex-end;left:20px}#help{bottom:100px}#help .k{display:none}#hud b{font-size:24px}#hud{gap:20px}}
+@media (pointer:coarse){#touch{display:flex}#map.on~#touch{display:none}#btns{gap:6px;flex-wrap:wrap;justify-content:flex-end;left:20px}#help{bottom:100px}#help .k{display:none}#hud b{font-size:24px}#hud b i{width:92px}#hud b i.s{font-size:19px}#hud b small{font-size:13px;margin-left:5px}#hud div>span{width:92px}#hud>div{width:128px}#hud{gap:6px;left:max(8px,env(safe-area-inset-left))}#touch{left:20px;justify-content:flex-end;gap:8px}#touch button{flex:0 1 96px;min-width:0;padding-left:6px;padding-right:6px}}
 @media (max-width:699px){#mp{top:84px;left:20px;right:20px;width:auto;max-width:none;display:flex;flex-wrap:wrap;gap:8px}#mp h1,#mp p{width:100%;margin:0}#mp button{width:auto;margin:0}}
 @media (pointer:coarse) and (orientation:portrait){#hud{bottom:96px}#help{bottom:160px}}
 @media (pointer:fine) and (max-width:900px){#help{bottom:110px}}
@@ -61,16 +74,17 @@ button.go:hover{background:#ffd49f}
 <body>
 <canvas id="c"></canvas>
 <div id="lbs"></div>
-<div id="hud"><div><b id="spd"></b><span>скорость</span></div><div><b id="alt"></b><span id="altn"></span></div></div>
+<div id="hud"><div><b id="spd"></b><span>speed</span></div><div><b id="alt"></b><span id="altn"></span></div><div id="kill" hidden><b id="kn"></b><span>asteroids destroyed</span></div></div>
+<div id="aim"><i></i><i></i></div>
 <div id="help">
-<div class="k">Мышь с зажатой кнопкой или WASD / стрелки: полёт<br>Shift: разгон, пробел: торможение, Q и E: крен<br>M: карта звёзд, C: камера, N: звук, I: инверсия, H: подсказка</div>
-<div class="f">Ведите пальцем: полёт<br>Разгон и тормоз: кнопки внизу</div>
+<div class="k">Hold the mouse button and drag, or WASD / arrows: steer<br>F or right mouse button: fire<br>Shift: accelerate, Space: brake, Q and E: roll<br>M: star map, C: camera, N: sound, I: invert pitch, H: hide help</div>
+<div class="f">Drag your finger to steer<br>Use the buttons below to fire, brake and accelerate</div>
 </div>
 <div id="toast" class="off"></div>
-<div id="btns"><button id="stop" hidden>Отключить автопилот</button><button id="ins" hidden>Установить</button><button id="snd"></button><button id="mb">Карта звёзд</button></div>
-<div id="map"><canvas id="mc"></canvas><div id="mp"></div><div id="mh">Перетаскивание вращает карту, колесо или два пальца меняют масштаб</div></div>
-<div id="touch"><button id="tc">Камера</button><button id="ts">Тормоз</button><button id="tb">Разгон</button></div>
-<div id="load">Star Flight<br>Собираем планеты, обычно это несколько секунд</div>
+<div id="btns"><button id="stop" hidden>Autopilot off</button><button id="ins" hidden>Install</button><button id="snd"></button><button id="mb">Star map</button></div>
+<div id="map"><canvas id="mc"></canvas><div id="mp"></div><div id="mh">Drag to rotate the map, scroll or pinch to zoom. Cross the dotted edge and you come out on the other side<br>Planet maps: Solar System Scope (CC BY 4.0), NASA, Terrain Tiles; surface textures: Poly Haven</div></div>
+<div id="touch"><button id="tc">Camera</button><button id="ts">Brake</button><button id="tf">Fire</button><button id="tb">Boost</button></div>
+<div id="load">Star Flight<br>Loading planet maps <span id="pct">0%</span></div>
 <div id="err"></div>
 <script type="module" src="./js/main.js"></script>
 </body>
