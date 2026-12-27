@@ -262,7 +262,11 @@ function frame(now) {
   time.value += dt; fly(dt); follow(dt); act(dt); draw(dt, ms > 24 ? 2 : 4);
 }
 fly(1e-6); follow(1, true); act(1e-3); for (let i = 0; i < 14; i++) draw(1, 24); $('load').remove(); requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || query.has('sw'))) navigator.serviceWorker.register('./sw.js').catch(() => {});
+// Файлы берутся из хранилища, поэтому новая версия видна только после перезагрузки: на старте перезагружаемся сами, в полёте - подсказываем
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || query.has('sw'))) {
+  const sw = navigator.serviceWorker, tell = () => { if (pad) setTimeout(tell, 7000); else toast('New version ready', 'Reload the page to get it'); }; let old = !!sw.controller; sw.addEventListener('controllerchange', () => { if (!old) { old = true; return; } if (pad?.t < 0 && !map.on) location.reload(); else tell(); });
+  sw.register('./sw.js').catch(() => {});
+}
 let ask = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('ins').hidden = false; }); addEventListener('appinstalled', () => { $('ins').hidden = true; }); $('ins').onclick = () => { ask?.prompt(); $('ins').hidden = true; };
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 

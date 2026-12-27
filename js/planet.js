@@ -131,8 +131,8 @@ void main(){
 #ifdef CAVE
   { vec3 q = vLoc-uCavO; for(int i=0;i<CAVE-1;i++){ vec4 A = uCav[i], D = uCav[i+1]-A; float t = clamp(dot(q-A.xyz,D.xyz)/dot(D.xyz,D.xyz),0.0,1.0); if(length(q-A.xyz-D.xyz*t) < (A.w+D.w*t)*0.985) discard; } }
 #endif
-  vec4 a = texture2D(tN,(vG*${N}.0+1.5)/${T}.0); vec3 N = normalize(a.xyz), up = normalize(vUp);
-  vec3 so = texture2D(tS,(vG*${SH - 1}.0+0.5)/${SH}.0).rgb; float sh = so.r, ao = so.g, dist = length(vRel); vec3 V = -vRel/dist;
+  vec4 a = texture2D(tN,(vG*${N}.0+1.5)/${T}.0,0.7); vec3 N = normalize(a.xyz), up = normalize(vUp);
+  vec3 so = texture2D(tS,(vG*${SH - 1}.0+0.5)/${SH}.0,2.2).rgb; /* сдвиг действует только на далёкие плитки: у остальных усреднённых копий нет */ float sh = so.r, ao = so.g, dist = length(vRel); vec3 V = -vRel/dist;
   float alt = length(uPC+vLoc)-uR;
   vec3 p = vLoc+uDet, b = pow(abs(up),vec3(4.0)); b /= b.x+b.y+b.z; dX = dFdx(vLoc); dY = dFdy(vLoc);
 #ifdef EK
@@ -246,11 +246,11 @@ void main(){
     alb = mix(alb, mix(body, vec3(0.80,0.84,0.86), clamp(foam,0.0,1.0)), water); spec = mix(spec, 1.35*(1.0-foam*0.8), water); gloss = mix(gloss, clamp(1.0/(rgh*rgh+1e-4),16.0,800.0), water); ao = mix(ao,1.0,water);
   }
 #endif
-  float nl = dot(N,uSun), nv = max(dot(N,V),0.0), dif = max((nl+wrap)/(1.0+wrap),0.0);
+  float nl = dot(N,uSun), nv = max(dot(N,V),0.0), sl = max(sqrt(max(1.0/max(dot(a.xyz,a.xyz),0.05)-1.0,0.0))-0.12,0.0), lt = 0.5*(nl+sqrt(nl*nl+sl*sl*0.5)); /* sl - разброс склонов внутри пикселя: издали он размывает границу тени */ float dif = max((mix(nl,lt,step(1e-4,sl))+wrap)/(1.0+wrap),0.0);
 #if KIND == 1
-  dif = max(nl,0.0); dif = 1.9*dif/(dif+nv+0.12); dif *= smoothstep(0.0,0.10,nl);
+  dif = max(lt,0.0); dif = 1.9*dif/(dif+nv+0.12+sl*0.5); dif *= smoothstep(0.0,0.10+sl,lt);
 #elif KIND == 7
-  if(uHasAtm < 0.5){ dif = max(nl,0.0); dif = 1.9*dif/(dif+nv+0.12); dif *= smoothstep(0.0,0.10,nl); }
+  if(uHasAtm < 0.5){ dif = max(lt,0.0); dif = 1.9*dif/(dif+nv+0.12+sl*0.5); dif *= smoothstep(0.0,0.10+sl,lt); }
 #endif
   float day = smoothstep(-0.16,0.30,mu); sh *= 0.65+0.35*ao;
   vec3 col = alb*(uSunCol*sunT*dif*sh*0.62);
@@ -342,6 +342,8 @@ export class TileEngine {
     const s = this.slot(); if (!s) return false;
     const r = this.r, b = this.bakers(P.kind), u = b.u, old = r.getRenderTarget(), S = P.S0 / 2 ** node.l;
     [u.uFA.value, u.uFB.value, u.uFC.value] = FACES[node.f]; u.uUV.value = node.uv; u.uR.value = P.R; u.uSun.value = P.sun; u.uMax.value = P.hmax; u.uOff.value.fromArray(P.off); u.tMap.value = (P.map || FLAT).t; u.uReal.value.fromArray(P.real || [0, 0, 0, 0]); u.uS0.value = P.s0 || 0; u.uAoR.value = Math.max(40, S / 40);
+    // Далёкая планета видна только самыми крупными плитками, и пиксель накрывает много точек рельефа: без усреднённых копий край тени зернистый
+    if (!node.l && !s.mip) { s.mip = true; for (const t of [s.N, s.S]) { t.dispose(); t.texture.generateMipmaps = true; t.texture.minFilter = THREE.LinearMipmapLinearFilter; } }
     const run = (m, t) => { this.quad.material = m; r.setRenderTarget(t); r.render(this.qs, this.qc); };
     run(b.h, s.H); u.tH.value = s.H.texture; run(b.n, s.N); u.uTexel.value = S / (SH - 1); run(b.s, s.S); u.tH.value = null; r.setRenderTarget(old);
     s.node = node; node.slot = s; node.used = this.frame; this.built++;
