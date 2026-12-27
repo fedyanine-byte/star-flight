@@ -222,9 +222,11 @@ function draw(dt, budget = 3) {
   const dc = DUST[near.kind] || (near.name === 'Mars' ? DUST[KIND.DESERT] : null), snow = dc ? air : 0, wet = near.kind === KIND.EARTH || near.kind === KIND.SEA; env.air = air; env.day = day; env.sa = sa; env.sun = sun; dust.update(ship.dir, ship.v, dt, Math.max(ss(600, 12000, ship.v) * (1 - air) * 0.55, snow * 0.45 * ss(20, 200, ship.v)), snow > 0.3 ? dc : [0.34, 0.42, 0.58]);
   flora.uPx.value = combat.uPx.value = renderer.domElement.height * 0.5 / Math.tan(cam.fov * Math.PI / 360); if (atBase) base.update(cam.p, time.value, flora.uPx.value, pad ? padZ : 1e4);
   // У базы корабль, постройки и горы делят одну глубину: сплошное (слой 1) рисуется до рельефа, и закрытые им скалы не считаются; огни и струи - после
-  const eb = atBase && list[list.length - 1]?.p === earth;
+  // Выше гор ближняя граница Земли отходит от камеры и срезала бы корабль: там с Землёй рисуется только база, а корабль - отдельно, как в космосе
+  const el = list[list.length - 1], eb = atBase && el?.p === earth, split = eb && el.n > 1, mine = split ? local.children.filter(o => o.visible && !o.isLight && o !== base.group && o !== key.target) : []; for (const o of mine) o.visible = false;
   for (const e of list) { renderer.clearDepth(); proj(e.n, e.f); if (eb && e.p === earth) { camera.layers.set(1); renderer.render(local, camera); camera.layers.set(0); } renderer.render(e.p ? e.p.scene : e.s.scene, camera); }
-  if (!eb) { renderer.clearDepth(); proj(0.6, 9000); camera.layers.enable(1); } renderer.render(local, camera); camera.layers.set(0);
+  if (split) { renderer.render(local, camera); for (const o of mine) o.visible = true; base.group.visible = false; }
+  if (!eb || split) { renderer.clearDepth(); proj(0.6, 9000); camera.layers.enable(1); } renderer.render(local, camera); camera.layers.set(0);
   t1.copy(sd).project(camera); const front = t2.copy(sd).applyQuaternion(q1.copy(camera.quaternion).invert()).z < 0, edge = Math.max(Math.abs(t1.x), Math.abs(t1.y));
   let I = front ? vis * ss(1.5, 0.95, edge) * clamp(Math.sqrt(sa / 0.012) - 0.02, 0, 1.25) * (near.star ? 1 : 1 - 0.35 * air) * (1 - 0.72 * ss(0.03, 0.18, sa)) * (1 - ss(0.2, 0.4, sa)) : 0;
   const z = -t2.z, G = sun.hole ? 0 : ss(0.012, 0.13, sa) * (1 - 0.86 * ss(0.14, 0.40, sa)) * vis * ss(-0.05, 0.4, z); if (sun.hole) I = 0;
