@@ -44,13 +44,14 @@ button.go:hover{background:#ffd49f}
 #mp h1{font-size:28px;font-weight:400;margin:0 0 4px;line-height:1.1}
 #mp p{margin:0 0 10px;font-size:15px;line-height:1.45;color:#c3cfda}
 #mp button{pointer-events:auto;display:block;width:100%;text-align:left;margin-top:8px}
-#mh{position:absolute;left:28px;bottom:24px;font-size:13px;color:#a9b7c4;pointer-events:none}
+#mh{position:absolute;left:28px;bottom:24px;font-size:13px;color:#a9b7c4;pointer-events:none;right:20px}
 #load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:18px;line-height:1.5;background:#05070c;z-index:4}
 #touch{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:none;gap:10px;align-items:flex-end;touch-action:none}
 #touch button{min-width:84px;min-height:56px;touch-action:none}
 #touch button.dn{background:#ffc27a;color:#1c1206}
 #err{position:fixed;inset:0;display:none;place-content:center;text-align:center;font-size:18px;padding:24px}
 @media (pointer:coarse){#touch{display:flex}#map.on~#touch{display:none}#btns{gap:6px;flex-wrap:wrap;justify-content:flex-end;left:20px}#help{bottom:100px}#help .k{display:none}#hud b{font-size:24px}#hud{gap:20px}}
+@media (max-width:699px){#mp{top:84px;left:20px;right:20px;width:auto;max-width:none;display:flex;flex-wrap:wrap;gap:8px}#mp h1,#mp p{width:100%;margin:0}#mp button{width:auto;margin:0}}
 @media (pointer:coarse) and (orientation:portrait){#hud{bottom:96px}#help{bottom:160px}}
 @media (pointer:fine) and (max-width:900px){#help{bottom:110px}}
 @media (pointer:fine){#help .f{display:none}}
@@ -67,7 +68,7 @@ button.go:hover{background:#ffd49f}
 </div>
 <div id="toast" class="off"></div>
 <div id="btns"><button id="stop" hidden>Отключить автопилот</button><button id="ins" hidden>Установить</button><button id="snd"></button><button id="mb">Карта звёзд</button></div>
-<div id="map"><canvas id="mc"></canvas><div id="mp"></div><div id="mh">Перетаскивание вращает карту, колесо меняет масштаб</div></div>
+<div id="map"><canvas id="mc"></canvas><div id="mp"></div><div id="mh">Перетаскивание вращает карту, колесо или два пальца меняют масштаб</div></div>
 <div id="touch"><button id="tc">Камера</button><button id="ts">Тормоз</button><button id="tb">Разгон</button></div>
 <div id="load">Star Flight<br>Собираем планеты, обычно это несколько секунд</div>
 <div id="err"></div>

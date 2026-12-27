@@ -39,12 +39,12 @@ export class StarMap {
     const add = (t, x, cls) => { const n = document.createElement(t); n.textContent = x; if (cls) n.className = cls; el.append(n); return n; };
     const d = dist(at.distanceTo(s.pos)); add('h1', s.name); add('p', `${CLS[s.cls[0]]}, класс ${s.cls}. До неё ${d.join(' ')}.${s.note ? ' ' + s.note : ''}`);
     const go = (b, label, cls) => { add('button', label, cls).onclick = () => { this.toggle(false); this.onGo(b); }; };
-    go(s, 'Лететь к звезде', 'go'); for (const b of this.bodies.filter(b => b.sys === s.id && !b.star)) go(b, `${b.name}: ${b.note}`);
+    go(s, 'Лететь к звезде', 'go'); for (const b of this.bodies.filter(b => b.sys === s.id && !b.star)) go(b, innerWidth < 700 ? b.name : `${b.name}: ${b.note}`);
     this.draw();
   }
   draw() {
     const c = this.c, k = Math.min(2, devicePixelRatio), W = innerWidth, Hh = innerHeight; c.width = W * k; c.height = Hh * k; const g = c.getContext('2d'); g.scale(k, k);
-    const cx = W > 760 ? W * 0.57 : W / 2, cy = Hh * (W > 760 ? 0.52 : 0.62), S = Math.min(W, Hh) * 0.034 * this.zoom, cyw = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const cx = W > 760 ? W * 0.57 : W / 2, cy = Hh * (W > 760 ? 0.52 : 0.70), S = Math.min(W, Hh) * 0.034 * this.zoom, cyw = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const P = (x, y, z) => { const X = x * cyw + z * sy, Z = -x * sy + z * cyw, Y = y * cp - Z * sp, D = y * sp + Z * cp, f = 60 / (60 - D); return [cx + X * S * f, cy - Y * S * f, D, f]; };
     const font = '"Bahnschrift","DIN Alternate","Roboto Condensed",system-ui,sans-serif'; g.lineWidth = 1;
     for (const r of [5, 10, 15, 20]) { g.strokeStyle = '#7f9ab02e'; g.beginPath(); for (let a = 0; a <= 72; a++) { const q = P(Math.cos(a / 36 * Math.PI) * r, 0, Math.sin(a / 36 * Math.PI) * r); g.lineTo(q[0], q[1]); } g.stroke(); const q = P(r, 0, 0); g.fillStyle = '#7f9ab0'; g.font = '11px ' + font; g.fillText(r + ' св. лет', q[0] + 4, q[1] - 3); }
