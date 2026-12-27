@@ -1,39 +1,88 @@
-// Весь звук синтезируется на лету, файлов нет.
+import { NOTES } from './synth.js';
+// Звук без файлов: тяжёлое считают два фоновых потока (synth.js), здесь - микшер, ветер, двигатель и сочинение музыки на ходу
+const R = Math.random, rnd = (a, b) => a + R() * (b - a), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+// Аккорды хора (MIDI) от ре; что после чего может идти
+const CH = [[38, 50, 57, 62, 66, 69, 76], [43, 55, 59, 62, 66, 69, 74], [47, 54, 59, 62, 66, 69, 73], [45, 52, 57, 62, 64, 71, 76], [40, 52, 55, 62, 66, 67, 71], [42, 54, 57, 61, 64, 69, 73]], GO = [[1, 2, 3, 1, 5], [0, 3, 2, 4], [1, 4, 1, 3], [0, 0, 2, 1], [3, 1, 0], [1, 2, 1]], KEY = [0, -2, 3, 1, -3];
 export class Sound {
-  constructor() { this.on = localStorage.getItem('sf-sound') !== '0'; this.x = null; this.next = 0; }
+  // on - эффекты, mu - музыка; прежняя общая настройка sf-sound = 0 выключала всё
+  constructor() { const old = localStorage.getItem('sf-sound'), was = k => (localStorage.getItem(k) ?? old) !== '0'; this.on = was('sf-fx'); this.mu = was('sf-music'); this.x = null; this.next = 0; this.B = {}; this.gust = [0.5, 0.5, 0.5]; this.gt = [0, 0, 0]; this.gg = [0.5, 0.5, 0.5]; this.jobs = new Map(); this.id = 0; this.vol = 0.85; }
   start() { // браузер разрешает звук только после действия игрока
-    if (this.x) { if (this.on && this.x.state === 'suspended' && !document.hidden) this.x.resume(); return; } if (!this.on) return; const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
-    const x = this.x = new A(); const G = (v, to) => { const g = x.createGain(); g.gain.value = v; g.connect(to); return g; }, comp = x.createDynamicsCompressor(); comp.connect(x.destination); this.out = G(0, comp); this.out.gain.setTargetAtTime(0.75, x.currentTime, 0.8);
-    const len = x.sampleRate * 3, buf = x.createBuffer(1, len, x.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; b = b * 0.97 + w * 0.03; d[i] = w * 0.35 + b * 3; } for (let i = 0; i < 4000; i++) { const k = i / 4000; d[i] = d[i] * k + d[len - 4000 + i] * (1 - k); }
-    const noise = (type, f, q, to) => { const s = x.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = (len - 4000) / x.sampleRate; const l = x.createBiquadFilter(); l.type = type; l.frequency.value = f; l.Q.value = q; s.connect(l); l.connect(to); s.start(); return l; };
-    const osc = (type, f, to, det = 0) => { const o = x.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(to); o.start(); return o; };
-    // эхо для пещеры и музыки
-    this.echo = G(1, this.out); const dl = x.createDelay(1); dl.delayTime.value = 0.37; const fb = G(0.55, dl), lp = x.createBiquadFilter(); lp.frequency.value = 2200; dl.connect(lp); lp.connect(fb); this.send = G(0.5, dl); this.wet = G(0.5, this.out); lp.connect(this.wet);
-    this.buf = buf; this.eng = G(0, this.out); this.engF = noise('lowpass', 160, 0.6, this.eng); const tone = x.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 260; this.toneF = tone; this.tone = G(0, this.out); tone.connect(this.tone); this.os = [osc('sawtooth', 48, tone), osc('sawtooth', 48, tone, 9), osc('square', 24, tone, -6)];
-    this.wind = G(0, this.out); this.windF = noise('bandpass', 500, 0.7, this.wind); this.warp = G(0, this.out); this.warpF = noise('bandpass', 900, 3.5, this.warp); this.wo = [osc('sine', 110, this.warp), osc('sine', 165, this.warp)];
-    // тихий аккорд
-    this.pad = G(0, this.echo); this.pad.connect(this.send); const pf = x.createBiquadFilter(); pf.frequency.value = 620; pf.connect(this.pad); this.po = [0, 1, 2, 3].map(i => { const g = G(0.22, pf), o = osc(i ? 'triangle' : 'sine', 110, g, (i - 1.5) * 5); const l = osc('sine', 0.05 + i * 0.023, G(0.09, g.gain)); return o; });
+    if (this.x) { if (this.any && this.x.state === 'suspended' && !document.hidden) this.x.resume(); return; } if (!this.any) return; const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    const x = this.x = new A(), comp = x.createDynamicsCompressor(); comp.threshold.value = -4; comp.knee.value = 4; comp.ratio.value = 20; comp.attack.value = 0.002; comp.release.value = 0.2; comp.connect(x.destination); this.comp = comp;
+    this.out = this.G(0, comp); this.outM = this.G(0, comp); this.level(0.8); this.duckG = this.G(1, this.out); this.duckM = this.G(1, this.outM); this.sky = this.G(0, this.out); // duckG приседает под громом и взрывами, sky - всё, что слышно только в воздухе
+    // эхо для пещеры
+    const dl = x.createDelay(1), lp = this.Q('lowpass', 2200, 0.7, this.wet = this.G(0.3, this.out)); dl.delayTime.value = 0.37; dl.connect(lp); lp.connect(this.G(0.55, dl)); this.send = this.G(0.5, dl);
+    // двигатель и сверхсвет
+    const D = this.duckG; this.eng = this.G(0, D); this.engF = this.Q('lowpass', 160, 0.6, this.eng); this.tone = this.G(0, D); this.toneF = this.Q('lowpass', 260, 0.7, this.tone); this.os = [this.osc('sawtooth', 48, this.toneF), this.osc('sawtooth', 48, this.toneF, 9), this.osc('square', 24, this.toneF, -6)];
+    this.warp = this.G(0, D); this.warpF = this.Q('bandpass', 900, 3.5, this.warp); this.wo = [this.osc('sine', 110, this.warp), this.osc('sine', 165, this.warp)];
+    // ветер: гул обтекания, тело порыва, шипение и два поющих тона
+    this.windG = this.G(1.2, D); this.wl = [['lowpass', 130, 0.7], ['bandpass', 420, 0.55], ['highpass', 2600, 0.5], ['bandpass', 640, 14], ['bandpass', 1010, 18]].map(([t, f, q]) => { const g = this.G(0, this.windG); return { g, f: this.Q(t, f, q, g) }; });
+    this.surfG = [0, 1].map(() => this.G(0, D));
+    // музыка: сухой хор и собор
+    this.music = this.G(0, this.duckM); this.mus = this.G(0.45, this.music); this.hallG = this.G(1.5, this.music); this.busM = this.Q('highshelf', 3500, 0.7, this.mus); this.busM.gain.value = -3; this.chord = 0; this.at = 0;
+    const low = new URLSearchParams(location.search).get('q') === 'low' || matchMedia('(pointer: coarse)').matches; [0, 1].forEach(part => { const w = new Worker(new URL('./synth-worker.js', import.meta.url), { type: 'module' }); if (!part) this.w = w; w.onmessage = e => this.got(e.data); w.onerror = e => console.warn('sound worker:', e.message); w.postMessage({ bake: true, sr: x.sampleRate, low, part }); });
   }
-  set(on) { this.on = on; localStorage.setItem('sf-sound', on ? '1' : '0'); if (on) this.start(); if (this.x) this.out.gain.setTargetAtTime(on ? 0.75 : 0, this.x.currentTime, 0.15); }
+  G(v, to) { const g = this.x.createGain(); g.gain.value = v; g.connect(to); return g; }
+  Q(type, f, q, to) { const l = this.x.createBiquadFilter(); l.type = type; l.frequency.value = f; l.Q.value = q; l.connect(to); return l; }
+  osc(type, f, to, det = 0) { const o = this.x.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = det; o.connect(to); o.start(); return o; }
+  src(buffer, to, { loop = false, rate = 1, at = 0, off = 0 } = {}) { const s = this.x.createBufferSource(); s.buffer = buffer; s.loop = loop; s.playbackRate.value = rate; s.connect(to); s.start(at, off); return s; }
+  got(m) {
+    const x = this.x, b = x.createBuffer(m.ch.length, m.ch[0].length, m.sr); m.ch.forEach((c, i) => b.copyToChannel(c, i));
+    if (m.name === 'thunder') return this.roll(b, m); (this.B[m.name] ||= [])[m.i] = b; const L = (to, rate = 1) => this.src(b, to, { loop: true, rate, off: R() * b.duration });
+    if (m.name === 'pink') { L(this.engF); L(this.warpF); this.wl.forEach((w, i) => L(w.f, 0.93 + i * 0.035)); }
+    if (m.name === 'hall') { const c = x.createConvolver(); c.buffer = b; c.connect(this.hallG); this.busM.connect(c); this.hall = c; } if (m.name === 'surf') L(this.surfG[m.i]);
+  }
+  get any() { return this.on || this.mu; }
+  level(k) { const n = this.x.currentTime; this.out.gain.setTargetAtTime(this.on ? this.vol : 0, n, k); this.outM.gain.setTargetAtTime(this.mu ? this.vol : 0, n, k); }
+  set(what, v) { // what: 'fx' или 'music'
+    this[what === 'fx' ? 'on' : 'mu'] = v; localStorage.setItem('sf-' + what, v ? '1' : '0'); if (v) this.start(); if (this.x) this.level(0.15); clearTimeout(this.off); if (!this.any) this.off = setTimeout(() => this.x?.suspend(), 1200); // тишина не тратит процессор
+  }
+  ok() { return this.x && this.on && this.x.state === 'running'; }
+  run() { return this.x && this.any && this.x.state === 'running'; }
+  duck(k, t, at = this.x.currentTime) { for (const { gain: g } of [this.duckG, this.duckM]) { g.setTargetAtTime(1 - k, at, 0.03); g.setTargetAtTime(1, at + t * 0.35, t * 0.4); } }
   ping(f, v = 0.1, t = 1.2, to = this.send) { if (!this.x || !this.on) return; const x = this.x, o = x.createOscillator(), g = x.createGain(), n = x.currentTime; o.frequency.value = f; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(v, n + 0.01); g.gain.exponentialRampToValueAtTime(1e-4, n + t); o.connect(g); g.connect(this.out); if (to) g.connect(to); o.start(); o.stop(n + t); }
-  zap() { if (!this.x || !this.on) return; const x = this.x, n = x.currentTime, o = x.createOscillator(), g = x.createGain(), f = x.createBiquadFilter(); o.type = 'sawtooth'; const p = 0.94 + Math.random() * 0.12; o.frequency.setValueAtTime(1900 * p, n); o.frequency.exponentialRampToValueAtTime(170 * p, n + 0.16); f.type = 'lowpass'; f.frequency.setValueAtTime(5200, n); f.frequency.exponentialRampToValueAtTime(500, n + 0.18); g.gain.setValueAtTime(0.11, n); g.gain.exponentialRampToValueAtTime(1e-4, n + 0.2); o.connect(f); f.connect(g); g.connect(this.out); o.start(); o.stop(n + 0.21); }
-  boom(k, d = 0) { if (!this.x || !this.on) return; const x = this.x, n = x.currentTime + Math.min(0.5, d / 5000), s = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(), t = 0.25 + k * 1.5, v = (0.15 + 0.75 * k) / (1 + d / 900); s.buffer = this.buf; f.type = 'lowpass'; f.frequency.setValueAtTime(900 + 1500 * (1 - k), n); f.frequency.exponentialRampToValueAtTime(60, n + t); g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(1e-4, n + t); s.connect(f); f.connect(g); g.connect(this.out); s.start(n, Math.random() * 1.2, t + 0.05); if (k > 0.2) { const o = x.createOscillator(), h = x.createGain(); o.frequency.setValueAtTime(95, n); o.frequency.exponentialRampToValueAtTime(26, n + t * 0.7); h.gain.setValueAtTime(v * 0.8, n); h.gain.exponentialRampToValueAtTime(1e-4, n + t * 0.8); o.connect(h); h.connect(this.out); o.start(n); o.stop(n + t); } }
-  // Гром: звук идёт 340 м/с. Близкий удар трещит, далёкий только рокочет
-  thunder(d) {
-    if (!this.x || !this.on) return; const x = this.x, n = x.currentTime + d / 340, near = Math.max(0, 1 - d / 2600), t = 3.2 + 2.6 * Math.random() + d / 2500, v = 1.5 / (1 + d / 2200);
-    const lay = (f0, f1, vol, dur, bumps) => { const s = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(), c = new Float32Array(64); s.buffer = this.buf; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, n); f.frequency.exponentialRampToValueAtTime(f1, n + dur); for (let i = 1; i < 63; i++) { const k = i / 63; c[i] = vol * Math.min(1, i / 2) * (1 - k) ** 1.7; } for (let b = 0; b < bumps; b++) { const p = 3 + Math.random() * 45 | 0; for (let i = 0; i < 14 && p + i < 63; i++) c[p + i] += vol * 0.75 * (1 - p / 63) * Math.exp(-i / 4); } g.gain.setValueAtTime(0, x.currentTime); g.gain.setValueCurveAtTime(c, n, dur); s.connect(f); f.connect(g); g.connect(this.out); s.start(n, Math.random() * 1.5); s.stop(n + dur + 0.05); };
-    lay(260 + 700 * near, 55, v, t, 5); if (near > 0.1) lay(6500, 700, v * near * 0.8, 0.5 + 0.4 * Math.random(), 3);
+  pan(p, to) { const x = this.x; if (!x.createStereoPanner) return to; const s = x.createStereoPanner(); s.pan.value = p; s.connect(to); return s; }
+  zap(side = 0) { const b = this.B.laser; if (!this.ok() || !b?.length) return; let i; do i = R() * b.length | 0; while (b.length > 1 && i === this.last); this.last = i; const g = this.G(0.52, this.pan(side ? 0.22 : -0.22, this.out)); g.connect(this.send); this.src(b[i], g, { rate: rnd(0.95, 1.06) }); this.duck(0.18, 0.3); }
+  boom(k, d = 0) {
+    const i = (k < 0.3 ? 0 : k < 0.7 ? 2 : 4) + (R() * 2 | 0), b = this.B.blast?.[i]; if (!this.ok() || !b) return; const n = this.x.currentTime + Math.min(0.5, d / 5000), g = this.G((0.16 + 0.80 * k) / (1 + d / 900), this.pan(rnd(-0.3, 0.3), this.out)); if (k >= 0.25) g.connect(this.G(0.35, this.send));
+    this.src(b, this.Q('lowpass', Math.max(700, 16000 / (1 + d / 350)), 0.5, g), { rate: rnd(0.9, 1.1), at: n }); if (k > 0.3) this.duck(0.5 * k / (1 + d / 900), 1.2 * k + 0.4, n);
   }
+  // Гром считается по форме самой молнии: seg - отрезки канала относительно игрока, r - вектор вправо
+  thunder(seg, r) { if (!this.ok()) return; this.jobs.set(++this.id, this.x.currentTime); this.w.postMessage({ id: this.id, sr: 32000, seg, r }, [seg.buffer]); }
+  roll(b, { i, d }) { const t = this.jobs.get(i); this.jobs.delete(i); if (!this.on) return; const at = Math.max(this.x.currentTime, t + d / 340), v = 2.6 / (1 + d / 600); this.last = -1; this.src(b, this.G(v, this.sky), { at }); this.lastThunder = { d, v, at }; if (d < 2500) this.duck(0.65 * (1 - d / 2500), 3, at); }
   click() { this.ping(660, 0.05, 0.12, null); }
   arrive() { [392, 523.25, 783.99].forEach((f, i) => setTimeout(() => this.ping(f, 0.07, 1.6), i * 140)); }
   light() { if (!this.x || !this.on) return; const x = this.x, o = x.createOscillator(), g = x.createGain(), n = x.currentTime; o.frequency.setValueAtTime(150, n); o.frequency.exponentialRampToValueAtTime(28, n + 1.1); g.gain.setValueAtTime(0.5, n); g.gain.exponentialRampToValueAtTime(1e-3, n + 1.4); o.connect(g); g.connect(this.out); o.start(); o.stop(n + 1.5); }
-  // s: power, v, air 0..1, cave, chord - номер аккорда
+  // Старт: раскрутка турбин за t секунд, удар и рёв разгона
+  launch(t) {
+    if (!this.x || !this.on) return; const x = this.x, n = x.currentTime + 0.05, g = this.G(0, this.out), f = this.Q('lowpass', 300, 2, g); f.frequency.setValueAtTime(240, n); f.frequency.exponentialRampToValueAtTime(3800, n + t); f.frequency.exponentialRampToValueAtTime(500, n + t + 4.5); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(0.13, n + t); g.gain.setTargetAtTime(0, n + t + 0.8, 1.1);
+    for (const [k, d] of [[1, 0], [1.5, 7], [2.01, -6]]) { const o = this.osc('sawtooth', 55 * k, f, d); o.frequency.setValueAtTime(55 * k, n); o.frequency.exponentialRampToValueAtTime(330 * k, n + t); o.frequency.exponentialRampToValueAtTime(520 * k, n + t + 4); o.stop(n + t + 6); }
+    for (let i = 0; i < 3; i++) setTimeout(() => this.ping(i < 2 ? 880 : 1320, 0.09, 0.3), 100 + i * t * 380); setTimeout(() => this.boom(0.6), t * 1000);
+  }
+  // Голос хора: ближайшая готовая нота, подтянутая до нужной высоты
+  sing(m, v, at, up, hold, dn) {
+    const c = this.B.choir; let i = -1; NOTES.forEach((q, j) => { if (c[j] && (i < 0 || Math.abs(q - m) < Math.abs(NOTES[i] - m))) i = j; }); if (i < 0 || Math.abs(NOTES[i] - m) > 7) return;
+    const g = this.G(0, this.pan(rnd(-0.45, 0.45), this.busM)), e = at + up + hold; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v * 0.55, at + up * 0.55); g.gain.linearRampToValueAtTime(v, at + up); g.gain.setValueAtTime(v, e); g.gain.setTargetAtTime(0, e, dn / 4); this.src(c[i], g, { loop: true, rate: 2 ** ((m - NOTES[i]) / 12), at, off: R() * 8 }).stop(e + dn * 1.6);
+  }
+  compose(n, key) {
+    if (!this.hall || !this.B.choir || this.B.choir.filter(Boolean).length < 3 || n < this.at - 0.3) return; const at = Math.max(n + 0.05, this.at), c = CH[this.chord].map(m => m + KEY[key % 5]), T = rnd(10.5, 14); this.at = at + T; this.chord = GO[this.chord][R() * GO[this.chord].length | 0];
+    c.forEach((m, i) => { if (i) this.sing(m < 43 ? m + 12 : m, [0, 0.75, 0.7, 0.62, 0.55, 0.5, 0.42][i], at + rnd(0, 1.4), rnd(3, 4.5), T - 4, 6); });
+    { const f = 440 * 2 ** ((c[0] - 69) / 12), g = this.G(0, this.busM); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.17, at + 4); g.gain.setValueAtTime(0.17, at + T - 1); g.gain.setTargetAtTime(0, at + T - 1, 1.6); for (const [k, d] of [[1, 0], [2, 4], [2, -5]]) { const o = this.osc(k > 1 ? 'triangle' : 'sine', f * k, k > 1 ? this.G(0.35, g) : g, d); o.stop(at + T + 8); } } // мягкий бас
+    if (R() < 0.6) { let t = at + rnd(3, 5); const hi = c.slice(3).map(m => m + 12).filter(m => m >= 74 && m <= 87); for (let k = 2 + R() * 3 | 0, m = R() * hi.length | 0; k-- && t < at + T - 1; m = clamp(m + (R() < 0.5 ? -1 : 1), 0, hi.length - 1)) { const L = rnd(1.4, 2.6); this.sing(hi[m], 0.36, t, 0.8, L, 2.6); t += L + 0.7; } } // одинокий высокий голос
+    const b = this.B.bell?.[0]; if (b) for (let t = at + rnd(0.5, 3), k = 0; t < at + T; t += k ? rnd(0.24, 0.42) : rnd(2.5, 5), k = k ? k - 1 : R() * 4 | 0) { const m = c[3 + R() * 4 | 0] + 12, g = this.G(rnd(0.05, 0.13), this.pan(rnd(-0.8, 0.8), this.busM)); this.src(b, g, { rate: 2 ** ((m - 72) / 12), at: t }); }
+  }
+  // s: power, v, air 0..1, cave, chord - тональность, sea - доля воды вокруг, coast - близость берега, h - высота над морем
   update(s) {
-    if (!this.x || !this.on) return; const n = this.x.currentTime; if (n < this.next) return; this.next = n + 0.05; const S = (p, v, k = 0.15) => p.setTargetAtTime(v, n, k), w = Math.min(1, Math.max(0, Math.log10(Math.max(s.v, 1) / 3e5) / 6)), a = s.air * Math.min(1, s.v / 900);
-    S(this.eng.gain, 0.10 + 0.30 * s.power * (0.45 + 0.55 * s.air)); S(this.engF.frequency, 90 + 420 * s.power + 300 * a); S(this.tone.gain, 0.035 + 0.06 * s.power); S(this.toneF.frequency, 150 + 420 * s.power); this.os.forEach((o, i) => S(o.frequency, (i === 2 ? 0.5 : 1) * (44 + 34 * s.power + 40 * w), 0.3));
-    S(this.wind.gain, 0.30 * a); S(this.windF.frequency, 300 + 1100 * a, 0.3); S(this.warp.gain, 0.16 * w); S(this.warpF.frequency, 500 + 2600 * w, 0.4); S(this.wo[0].frequency, 80 + 130 * w, 0.4); S(this.wo[1].frequency, 121 + 194 * w, 0.4);
-    const C = [[55, 110, 164.8, 246.9], [49, 98, 146.8, 220], [58.3, 116.5, 174.6, 261.6], [51.9, 103.8, 155.6, 233.1], [46.2, 92.5, 138.6, 207.7]][s.chord % 5]; this.po.forEach((o, i) => S(o.frequency, C[i], 1.5)); S(this.pad.gain, s.cave ? 0.30 : 0.20 - 0.10 * s.air, 1); S(this.wet.gain, s.cave ? 0.9 : 0.45, 0.5);
-    if (s.cave && Math.random() < 0.07) this.ping(900 + Math.random() * 1900, 0.03 + Math.random() * 0.04, 0.5 + Math.random());
+    if (!this.run()) return; const n = this.x.currentTime; if (n < this.next) return; this.next = n + 0.05; const S = (p, v, k = 0.15) => p.setTargetAtTime(v, n, k), w = clamp(Math.log10(Math.max(s.v, 1) / 3e5) / 6), a = s.air * Math.min(1, s.v / 900), wide = s.cave ? 0 : 1;
+    S(this.eng.gain, 0.13 + 0.36 * s.power * (0.45 + 0.55 * s.air)); S(this.engF.frequency, 90 + 420 * s.power + 300 * a); S(this.tone.gain, 0.010 + 0.04 * s.power); S(this.toneF.frequency, 150 + 420 * s.power); this.os.forEach((o, i) => S(o.frequency, (i === 2 ? 0.5 : 1) * (44 + 34 * s.power + 40 * w), 0.3));
+    S(this.warp.gain, 0.11 * w); S(this.warpF.frequency, 500 + 2600 * w, 0.4); S(this.wo[0].frequency, 80 + 130 * w, 0.4); S(this.wo[1].frequency, 121 + 194 * w, 0.4);
+    // порывы: три независимых медленных блуждания
+    this.gust.forEach((g, i) => { if (n > this.gt[i]) { this.gt[i] = n + rnd(0.5, [3.5, 1.6, 2.6][i]); this.gg[i] = R() ** 1.4; } this.gust[i] += (this.gg[i] - g) * [0.035, 0.09, 0.05][i]; });
+    const [g0, g1, g2] = this.gust, q = clamp(g0 * 0.7 + g1 * 0.45), A = s.air * (0.22 + 0.78 * Math.min(1, s.v / 900)) * wide, W = this.wl, howl = A * q * q; S(W[0].g.gain, A * (0.35 + 0.75 * q) * 0.75, 0.2); S(W[1].g.gain, A * (0.22 + 1.1 * q) * 0.85, 0.2); S(W[2].g.gain, A * a * (0.10 + 0.30 * g1), 0.2); S(W[3].g.gain, howl * 0.95, 0.25); S(W[4].g.gain, A * g2 * g2 * 0.55, 0.25);
+    S(W[1].f.frequency, 230 + 520 * q + 420 * a, 0.3); S(W[3].f.frequency, 330 + 330 * q + 260 * a, 0.35); S(W[4].f.frequency, 620 + 520 * g2 + 400 * a, 0.35);
+    // море тише с высотой, прибой слышен у берега
+    const near = s.air * wide * Math.exp(-Math.max(0, s.h) / 420); S(this.surfG[1].gain, 0.72 * near * s.coast, 0.4); S(this.surfG[0].gain, 0.5 * near * s.sea * (1 - 0.6 * s.coast), 0.4); S(this.sky.gain, wide * clamp(s.air * 1.4), 0.3);
+    S(this.music.gain, 0.27 - 0.09 * s.air, 1); S(this.wet.gain, s.cave ? 0.9 : 0.3, 0.5); if (this.mu) this.compose(n, s.chord); if (s.cave && R() < 0.07) this.ping(900 + R() * 1900, 0.03 + R() * 0.04, 0.5 + R());
   }
 }
-document.addEventListener('visibilitychange', () => { const s = Sound.i; if (!s?.x) return; document.hidden ? s.x.suspend() : s.on && s.x.resume(); });
+document.addEventListener('visibilitychange', () => { const s = Sound.i; if (!s?.x) return; document.hidden ? s.x.suspend() : s.any && s.x.resume(); });

@@ -66,7 +66,7 @@ vec2 hAx(vec2 g){ vec2 q=g*${N}.0+1.0, f=fract(q); ivec2 i=ivec2(q), o=ivec2(0,1
 #endif
 float hAt(vec2 g){ return hAx(g).r; }`;
 const VERT = /* glsl */`
-uniform highp sampler2D tH, tS; uniform vec3 uRel, uPC, uDet; uniform float uR, uS, uTime; uniform int uLay; attribute float skirt;
+uniform highp sampler2D tH, tS; uniform vec3 uRel, uPC, uDet; uniform float uR, uS, uTime, uSk; uniform int uLay; attribute float skirt;
 varying vec3 vRel, vUp, vLoc; varying vec2 vG; ${FACE_GLSL} ${SWELL}
 ${HAT.replace('uniform highp sampler2D tH;','')}
 #if KIND == 2 || KIND == 5
@@ -79,7 +79,7 @@ void main(){
   float dist = length(uRel + d0*(uR+hAt(g)) - uPC)/uS;
   float m = clamp((dist-${(1.55 * K).toFixed(2)})/${(0.40 * K).toFixed(2)},0.0,1.0);
   vec2 q = g*${CELLS}.0; q -= fract(floor(q+0.5)*0.5)*2.0*m; g = q/${CELLS}.0;
-  vec3 d = faceDir(g); vec2 hx = hAx(g); float h = hx.r, sk = skirt*uS*0.03;
+  vec3 d = faceDir(g); vec2 hx = hAx(g); float h = hx.r, sk = skirt*uSk;
 #if KIND == 2 || KIND == 5
   // uLay: 0 - издали всё одной поверхностью, 1 - суша с настоящим дном, 2 - гладь моря. Берег получается там, где они пересекаются
   float dw = length(uRel + d*(uR+h) - uPC), sink = min(dw*dw*6e-8,9.0); if(uLay == 1 && hx.g < 0.0) h = max(hx.g*LK,-70.0)-sink*2.0; if(uLay == 2) h = 0.0;
@@ -328,7 +328,7 @@ export class TileEngine {
   material(kind, cv, t, P) {
     const defines = { KIND: kind, SEAH: this.sea.hs.toFixed(4), SEA0: (TILE[0] / this.sea.N).toFixed(5), SEA1: (TILE[1] / this.sea.N).toFixed(5) }; if (this.flin) defines.FLIN = 1; if (cv) defines.CAVE = cv.pts.length; if (P?.cityMode) defines.CITY = P.cityMode;
     return new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines, vertexShader: VERT, fragmentShader: FRAG,
-      uniforms: { ...t, tNoise: { value: this.tex.noise }, ...this.sea.u, tRip: { value: this.tex.ripple }, tRock: detail.rock, tGrav: detail.grav, tSand: detail.sand, uTime: this.time, uFl: { value: this.flash }, uLay: { value: 0 }, uLot: { value: new THREE.Vector3() }, uRel: { value: new THREE.Vector3() }, uDet: { value: new THREE.Vector3() }, uCavO: { value: new THREE.Vector3() }, uCav: { value: [] }, uPC: {}, uFA: {}, uFB: {}, uFC: {}, uUV: {}, uS: {} } });
+      uniforms: { ...t, tNoise: { value: this.tex.noise }, ...this.sea.u, tRip: { value: this.tex.ripple }, tRock: detail.rock, tGrav: detail.grav, tSand: detail.sand, uTime: this.time, uFl: { value: this.flash }, uLay: { value: 0 }, uLot: { value: new THREE.Vector3() }, uRel: { value: new THREE.Vector3() }, uDet: { value: new THREE.Vector3() }, uCavO: { value: new THREE.Vector3() }, uCav: { value: [] }, uPC: {}, uFA: {}, uFB: {}, uFC: {}, uUV: {}, uS: {}, uSk: {} } });
   }
   // Шейдеры новой планеты собираются заранее, пока корабль летит к звезде
   prewarm(P) {
@@ -348,7 +348,7 @@ export class TileEngine {
     const cv = P.cave && S < 9000 ? P.cave.ends.find(e => node.c.distanceTo(e.mid) < node.r + e.reach) || null : null, mk = P.kind + (cv ? 'c' : '') + (P.cityMode ? 'g' + P.cityMode : '');
     const m = s.mats[mk] ||= this.material(P.kind, cv, { tH: { value: s.H.texture }, tN: { value: s.N.texture }, tS: { value: s.S.texture } }, P);
     Object.assign(m.uniforms, P.uniforms, P.cityU); const q = m.uniforms; if (P.city) q.uLot.value.set((node.uv.x + 1) / 2 * P.city.NL, (node.uv.y + 1) / 2 * P.city.NL, node.uv.z / 2 * P.city.NL);
-    [q.uFA.value, q.uFB.value, q.uFC.value] = FACES[node.f]; q.uUV.value = node.uv; q.uPC.value = node.c; q.uS.value = S;
+    [q.uFA.value, q.uFB.value, q.uFC.value] = FACES[node.f]; q.uUV.value = node.uv; q.uPC.value = node.c; q.uS.value = S; q.uSk.value = Math.max(S * 0.03, (node.hi - node.lo) * 0.10);
     q.uDet.value.set(...node.c.toArray().map(v => ((v % PD) + PD) % PD)); if (cv) { q.uCavO.value.subVectors(cv.origin, node.c); q.uCav.value = cv.pts; } m.uniformsNeedUpdate = true;
     s.mesh.material = m; s.mesh.visible = false; P.group.add(s.mesh); s.wet = 0;
     if ((P.kind === KIND.EARTH || P.kind === KIND.SEA) && S <= 6000) { // есть ли здесь море и чего больше
@@ -369,7 +369,7 @@ export class Planet {
   constructor(eng, def) {
     this.off = [0, 0, 0]; this.map = FLAT; Object.assign(this, def); this.eng = eng; this.S0 = this.R * Math.PI / 2; this.maxL = Math.max(3, Math.round(Math.log2(this.S0 / N / 1.0)));
     this.scene = new THREE.Scene(); this.group = new THREE.Group(); this.scene.add(this.group);
-    const a = def.atm; this.hmax = def.hmax;
+    const a = def.atm; this.hmax = def.hmax; this.tv = new THREE.Vector3();
     this.uniforms = { uR: { value: this.R }, uSun: { value: this.sun }, uSunCol: { value: new THREE.Vector3(...def.sunCol) }, uCamP: { value: new THREE.Vector3() }, uHasAtm: { value: a ? 1 : 0 }, uAmb: { value: new THREE.Vector3(...(def.amb || AMB[def.kind])) },
       uH: { value: a ? a.H : 1 }, uBeta: { value: new THREE.Vector3(...(a ? a.beta : [0, 0, 0])) }, uMie: { value: a ? a.mie : 0 }, uTintA: { value: new THREE.Vector3(...(def.tint?.[0] || [1, 1, 1])) }, uTintB: { value: new THREE.Vector3(...(def.tint?.[1] || [1, 1, 1])) }, tCol: def.color?.u || { value: null }, tNight: def.night?.u || { value: null } };
     this.cityU = { tCity: { value: null }, uHub: { value: new THREE.Vector4(0, 0, 0, 2) } }; this.treeL = Math.round(Math.log2(this.S0 / 480));
@@ -409,12 +409,14 @@ export class Planet {
   node(f, l, x, y) {
     const s = 2 / 2 ** l, uv = new THREE.Vector3(-1 + x * s, -1 + y * s, s), c = this.dir(f, uv.x + s / 2, uv.y + s / 2, new THREE.Vector3());
     const h = l ? this.height(c) : 0, S = this.S0 / 2 ** l;
-    return { f, l, x, y, uv, c: c.clone().multiplyScalar(this.R + h), d: c, r: S * 0.74 + Math.min(this.hmax, S * 0.7), S, slot: null, kids: null, used: 0 };
+    // Настоящие нижняя и верхняя точки: на отвесном столбе плитка в 200 м тянется на километр вверх. Без этого её куски ошибочно считались невидимыми
+    let lo = h - Math.min(this.hmax, S * 0.7), hi = h + Math.min(this.hmax, S * 0.7); if (S < 7000) { lo = hi = h; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const e = this.height(this.dir(f, uv.x + s * i / 4, uv.y + s * j / 4, this.tv)); if (e < lo) lo = e; if (e > hi) hi = e; } const m = (hi - lo) * 0.18 + S * 0.06; lo -= m; hi += m; }
+    const b = c.clone().multiplyScalar(this.R + (lo + hi) / 2); return { f, l, x, y, uv, c: c.clone().multiplyScalar(this.R + h), d: c, b, lo, hi, r: Math.hypot(S * 0.74, (hi - lo) / 2), S, slot: null, kids: null, used: 0 };
   }
   hidden(n) {
     const D = this.cam.length(), cosA = clamp(this.cam.dot(n.d) / D, -1, 1);
     if (Math.acos(cosA) > Math.acos(Math.min(1, (this.R - 200) / D)) + Math.acos((this.R - 200) / (this.R + this.hmax)) + n.S * 0.74 / this.R) return true;
-    this.sp.center.subVectors(n.c, this.cam); this.sp.radius = n.r; return !this.fr.intersectsSphere(this.sp);
+    this.sp.center.subVectors(n.b, this.cam); this.sp.radius = n.r; return !this.fr.intersectsSphere(this.sp);
   }
   // camP - камера относительно центра планеты, метры (float64)
   update(camP, camera) { if (this.atm) { const h = Math.min(1, Math.max(0, (camP.length() / this.R - 1.03) / 0.5)), k = 1 - 0.58 * h * h * (3 - 2 * h), a = this.atm; this.uniforms.uBeta.value.set(...a.beta).multiplyScalar(k); this.uniforms.uMie.value = a.mie * k; } // из космоса дымка тоньше, чтобы была видна поверхность
@@ -426,14 +428,15 @@ export class Planet {
   }
   visit(n) {
     if (this.hidden(n)) return; n.used = this.eng.frame; // невидимые плитки не держат видеопамять
-    const dist = Math.max(0, this.cam.distanceTo(n.c) - n.r); if (n.slot && (this.forest || this.city) && this.eng.flora) this.eng.flora.tile(this, n, dist);
-    if (n.l < this.maxL && Math.max(0, this.cam.distanceTo(n.c) - n.S * 0.74) < this.eng.K * n.S) { // без запаса на высоту гор: иначе плиток не хватает на мелкие рядом с кораблём
+    // Расстояние до ближайшей по высоте части плитки: стена рядом с кораблём дробится, даже если середина плитки далеко внизу
+    const near = this.cam.distanceTo(this.tv.copy(n.d).multiplyScalar(clamp(this.cam.dot(n.d), this.R + n.lo, this.R + n.hi))), dist = Math.max(0, near - n.S * 0.74); if (n.slot && (this.forest || this.city) && this.eng.flora) this.eng.flora.tile(this, n, dist);
+    if (n.l < this.maxL && dist < this.eng.K * n.S) {
       if (!n.kids) n.kids = [0, 1, 2, 3].map(k => this.node(n.f, n.l + 1, n.x * 2 + (k & 1), n.y * 2 + (k >> 1)));
       let ok = true;
       for (const k of n.kids) if (!k.slot && !this.hidden(k)) { ok = false; this.eng.queue.push({ P: this, n: k, d: this.cam.distanceTo(k.c) }); }
       if (ok) { for (const k of n.kids) this.visit(k); return; }
     } else if (n.kids && !n.kids.some(k => k.slot || k.kids)) n.kids = null;
-    n.slot.mesh.visible = true; n.slot.mesh.material.uniforms.uRel.value.subVectors(n.c, this.cam); n.slot.mesh.renderOrder = -1 / (1 + Math.max(0, n.c.distanceTo(this.cam) - n.r * 0.7) * 1e-3); /* ближние первыми: закрытые склоны не считаются */ n.slot.mesh.material.uniformsNeedUpdate = true; this.nodes++;
+    n.slot.mesh.visible = true; n.slot.mesh.material.uniforms.uRel.value.subVectors(n.c, this.cam); n.slot.mesh.renderOrder = -1 / (1 + dist * 1e-3); /* ближние первыми: закрытые склоны не считаются */ n.slot.mesh.material.uniformsNeedUpdate = true; this.nodes++;
     if (n.slot.wet) { const s = n.slot; s.sea.visible = true; s.sea.renderOrder = s.mesh.renderOrder * (s.wet === 2 ? 1.0001 : 0.9999); s.sea.material.uniformsNeedUpdate = true; }
   }
 }

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#05070c">
 <title>Star Flight</title>
+<meta name="author" content="Eugene Fedyanin">
 <meta name="description" content="Fly from Earth through the Solar System to the nearest stars: planets built from real maps, ice mountains, ruins and a black hole. Plays right in the browser.">
 <meta property="og:title" content="Star Flight">
 <meta property="og:description" content="Fly from Earth to the nearest stars, right in your browser">
@@ -30,6 +31,19 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070c;color:#eef2f6;
 #help.off,#toast.off{opacity:0}
 #toast{top:16%;left:0;right:0;text-align:center;font-size:24px;transition:opacity .8s;padding:0 24px}
 #toast small{display:block;font-size:15px;opacity:.85;margin-top:4px}
+#by{position:fixed;left:max(28px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));font-size:14px;line-height:1.5;text-shadow:0 1px 3px #000,0 0 12px #000;display:none;z-index:1}
+.pad #by{display:block}
+#by a,#mh a{color:inherit;pointer-events:auto}
+#go{position:fixed;left:0;right:0;bottom:max(13%,96px);text-align:center;pointer-events:none;text-shadow:0 1px 3px #000,0 0 14px #000,0 0 30px #000a;opacity:0;transition:opacity .5s}
+#go b{display:block;font-weight:400;font-size:clamp(26px,4.4vw,44px);line-height:1.15;animation:go 2.2s ease-in-out infinite}
+#go span{display:block;margin-top:8px;font-size:16px}
+#go .f{display:none}
+@keyframes go{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){#go b{animation:none}}
+.pad #go{opacity:1}
+.pad #hud,.pad #help,.pad #touch,.pad #lbs,.pad #aim{visibility:hidden}
+@media (pointer:coarse){#go .f{display:block}#go .k{display:none}}
+#mus{min-width:92px}#snd{min-width:112px}
 #btns{position:fixed;right:max(28px,env(safe-area-inset-right));top:max(22px,env(safe-area-inset-top));display:flex;gap:8px;z-index:3}
 button{font:inherit;font-size:15px;color:inherit;background:#0c131ccc;border:1px solid #6f8396;border-radius:4px;padding:9px 16px;cursor:pointer}
 button:hover{background:#1c2a39}
@@ -77,12 +91,14 @@ button.go:hover{background:#ffd49f}
 <div id="hud"><div><b id="spd"></b><span>speed</span></div><div><b id="alt"></b><span id="altn"></span></div><div id="kill" hidden><b id="kn"></b><span>asteroids destroyed</span></div></div>
 <div id="aim"><i></i><i></i></div>
 <div id="help">
-<div class="k">Hold the mouse button and drag, or WASD / arrows: steer<br>F or right mouse button: fire<br>Shift: accelerate, Space: brake, Q and E: roll<br>M: star map, C: camera, N: sound, I: invert pitch, H: hide help</div>
+<div class="k">Hold the mouse button and drag, or WASD / arrows: steer<br>F or right mouse button: fire<br>Shift: accelerate, Space: brake, Q and E: roll<br>M: star map, C: camera, B: music, N: sound FX, I: invert pitch, H: hide help</div>
 <div class="f">Drag your finger to steer<br>Use the buttons below to fire, brake and accelerate</div>
 </div>
 <div id="toast" class="off"></div>
-<div id="btns"><button id="stop" hidden>Autopilot off</button><button id="ins" hidden>Install</button><button id="snd"></button><button id="mb">Star map</button></div>
-<div id="map"><canvas id="mc"></canvas><div id="mp"></div><div id="mh">Drag to rotate the map, scroll or pinch to zoom. Cross the dotted edge and you come out on the other side<br>Planet maps: Solar System Scope (CC BY 4.0), NASA, Terrain Tiles; surface textures: Poly Haven</div></div>
+<div id="go"><b class="k">Press any key to launch</b><b class="f">Tap to launch</b><span>Tibesti Launch Base, Earth</span></div>
+<div id="by">© Eugene Fedyanin 2026 / 2027<br><a href="mailto:fedyanin.e@gmail.com">fedyanin.e@gmail.com</a></div>
+<div id="btns"><button id="stop" hidden>Autopilot off</button><button id="ins" hidden>Install</button><button id="mus"></button><button id="snd"></button><button id="mb">Star map</button></div>
+<div id="map"><canvas id="mc"></canvas><div id="mp"></div><div id="mh">Drag to rotate the map, scroll or pinch to zoom. Cross the dotted edge and you come out on the other side<br>Planet maps: Solar System Scope (CC BY 4.0), NASA, Terrain Tiles; surface textures: Poly Haven<br>© Eugene Fedyanin 2026 / 2027, <a href="mailto:fedyanin.e@gmail.com">fedyanin.e@gmail.com</a></div></div>
 <div id="touch"><button id="tc">Camera</button><button id="ts">Brake</button><button id="tf">Fire</button><button id="tb">Boost</button></div>
 <div id="load">Star Flight<br>Loading planet maps <span id="pct">0%</span></div>
 <div id="err"></div>

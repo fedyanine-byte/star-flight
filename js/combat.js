@@ -46,7 +46,7 @@ export class Combat {
   // Выстрел из очередной пары пушек; лёгкая помощь наведению на ближайший к прицелу камень
   fire(flyer, ship, f, drift) {
     let best = null, bd = 0.9965; for (const o of this.rocks) if (o.live && o.z > 0.5) { const D = o.p.length(), c = o.p.dot(f) / D; if (D < 2500 && c > bd - o.r / D * 0.05) { bd = c; best = o; } }
-    this.gun = (this.gun + 1) % 2; for (const i of this.gun ? [0, 3] : [1, 2]) { const b = this.bolts[this.bi = (this.bi + 1) % 48]; flyer.muzzles[i].getWorldPosition(b.p).sub(flyer.root.position); this.a.copy(f).multiplyScalar(1800); if (best) { const t = best.p.length() / BOLT; this.a.copy(best.p).addScaledVector(best.v, t).addScaledVector(drift, t); } b.d.copy(this.a).sub(b.p).normalize(); b.t = 1.4; flyer.flash(i); } this.shots++; this.sound.zap();
+    this.gun = (this.gun + 1) % 2; for (const i of this.gun ? [0, 3] : [1, 2]) { const b = this.bolts[this.bi = (this.bi + 1) % 48]; flyer.muzzles[i].getWorldPosition(b.p).sub(flyer.root.position); this.a.copy(f).multiplyScalar(1800); if (best) { const t = best.p.length() / BOLT; this.a.copy(best.p).addScaledVector(best.v, t).addScaledVector(drift, t); } b.d.copy(this.a).sub(b.p).normalize(); b.t = 1.4; flyer.flash(i); } this.shots++; this.sound.zap(this.gun);
   }
   /* o: dt, dir и v корабля, off - сдвиг корабля от камеры, dens - сколько камней сейчас уместно, firing, f - нос,
      ground(p) - зазор до поверхности в точке относительно корабля, flyer, ship */

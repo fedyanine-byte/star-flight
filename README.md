@@ -1,7 +1,7 @@
 # Star Flight
 
-A browser game: fly from Earth through the Solar System to the real neighbouring stars, fictional planets and a black hole.
-No build step and no dependencies to install: Three.js is in `vendor/`, planet maps are in `tex/`; the fictional worlds, the sea and all sounds are computed on the fly.
+A browser game: take off from a launch base in the Tibesti mountains at sunset (press any key), then fly from Earth through the Solar System to the real neighbouring stars, fictional planets and a black hole.
+No build step and no dependencies to install: Three.js is in `vendor/`, planet maps are in `tex/`; the fictional worlds, the sea, all sounds and the ambient choir music are computed on the fly (thunder is calculated from the shape of each lightning bolt).
 
 - Run: `node server.mjs`, then open http://localhost:5181
 - Before publishing: `node tools/stamp.mjs` (updates the file list and version in `sw.js`)
@@ -20,3 +20,7 @@ Three.js is distributed under the MIT licence, see `vendor/LICENSE`.
 - Relief of the Moon, Mars and Mercury: NASA (SVS, PDS)
 - Relief of Earth: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (AWS Open Data)
 - Rock and sand textures: [Poly Haven](https://polyhaven.com), CC0
+
+## Author
+
+© Eugene Fedyanin 2026 / 2027, fedyanin.e@gmail.com

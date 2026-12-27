@@ -13,6 +13,7 @@ import { Storm } from './storm.js';
 import { Combat, Meteors } from './combat.js';
 import { Hel, Aurora } from './hel.js';
 import { Sound } from './audio.js';
+import { Base, SHIP_Y, END } from './base.js';
 
 const $ = id => document.getElementById(id), canvas = $('c'), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 let renderer;
@@ -50,10 +51,17 @@ const ship = { p: V(), q: new THREE.Quaternion(), v: 220, push: 0, power: 0.4, b
 const t1 = V(), t2 = V(), t3 = V(), q1 = new THREE.Quaternion(), m1 = new THREE.Matrix4(), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const lookQ = (dir, up, out) => out.setFromRotationMatrix(m1.lookAt(V(), dir, Math.abs(dir.dot(up)) > 0.995 ? t3.set(up.y, up.z, up.x) : up));
 const ll = (lat, lon) => { const a = lat * Math.PI / 180, b = lon * Math.PI / 180; return V(Math.cos(a) * Math.cos(b), Math.sin(a), -Math.cos(a) * Math.sin(b)); };
-{ // Старт: берег Западной Сахары, курс на север вдоль океана
-  let d = ll(24, -10); for (let lon = -28; lon < -5; lon += 0.02) { const e = ll(24, lon), k = earth.R / 1000; if (earthE(e.x * k, e.y * k, e.z * k, earth) > 6) { d = e; break; } }
-  ship.p.copy(d).multiplyScalar(earth.R + earth.height(d) + 90).add(earth.pos); const n = Y.clone().addScaledVector(d, -d.y).normalize(); lookQ(n, d, ship.q);
-}
+// ---------- Старт с базы в горах ----------
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+const base = new Base(earth, time, low, flyer); local.add(base.group, key.target); local.fog = new THREE.FogExp2(0x9c8468, 0);
+flyer.root.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial) { o.castShadow = o.receiveShadow = true; o.layers.set(1); } });
+base.group.traverse(o => { if (o.isMesh && o.renderOrder < 5) o.layers.set(1); }); for (const l of [key, hemi]) l.layers.enable(1);
+key.castShadow = true; key.shadow.mapSize.setScalar(low ? 1536 : 4096); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.12; Object.assign(key.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 10, far: 1700 });
+places.push({ poi: true, sys: 'sol', host: earth, name: 'Launch Base', note: 'the mountain pad you took off from', pos: base.world(0, 30, 0), stop: base.world(-260, 240, -2100), up: base.d.clone(), R: 260 });
+let pad = { t: -1, w: 0 }, padZ = 0; // t < 0 - ждём кнопку, дальше секунды от нажатия; null - уже в полёте
+base.world(0, SHIP_Y, 0, ship.p); ship.q.copy(base.q); ship.v = 0; ship.power = 0;
+document.body.classList.add('pad');
+
 
 // ---------- Управление ----------
 const keys = new Set(), fingers = new Set(), stick = { id: null, x0: 0, y0: 0, x: 0, y: 0 }, input = { x: 0, y: 0 };
@@ -62,7 +70,7 @@ const CAMS = [[4.4, 19], [9, 36], [1.4, -4.4]];
 const toast = (a, b = '') => { const e = $('toast'); e.textContent = a; if (b) { const s = document.createElement('small'); s.textContent = b; e.append(s); } e.classList.remove('off'); toastT = 5; };
 const used = () => { sound.start(); if (!touched) { touched = true; setTimeout(() => $('help').classList.add('off'), 9000); } };
 const stopAP = msg => { if (ap) { ap = null; $('stop').hidden = true; if (msg) toast(msg); } };
-const go = b => { ap = { b, t: 0 }; $('stop').hidden = false; sound.start(); sound.click(); toast('Course set: ' + b.name, dist(ship.p.distanceTo(b.pos)).join(' ')); warm.push(...planets.filter(p => p.sys === b.sys)); };
+const go = b => { launch(); ap = { b, t: 0 }; $('stop').hidden = false; sound.start(); sound.click(); toast('Course set: ' + b.name, dist(ship.p.distanceTo(b.pos)).join(' ')); warm.push(...planets.filter(p => p.sys === b.sys)); };
 const warm = [];
 const map = new StarMap([...solids, ...places], () => ship.p, go);
 $('mb').onclick = e => { map.toggle(); e.currentTarget.blur(); }; $('stop').onclick = e => { stopAP('Manual control'); e.currentTarget.blur(); };
@@ -70,16 +78,18 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!e.repeat) {
     if (e.code === 'KeyM' || (e.code === 'Escape' && map.on)) { map.toggle(); return; }
-    if (map.on) return; if (e.code === 'KeyC') camMode = (camMode + 1) % 3; if (e.code === 'KeyN') setSound(!sound.on); if (e.code === 'KeyI') { invert = !invert; toast(invert ? 'Inverted pitch on' : 'Inverted pitch off'); }
+    if (map.on) return; if (pad) { if (pad.t < 0 && !/^(Key[BNH]|Escape|Tab|F\d+|Meta.*|Control.*|Alt.*|OS.*|Audio.*|Volume.*)$/.test(e.code)) { e.preventDefault(); launch(); return; } }
+    if (e.code === 'KeyC') camMode = (camMode + 1) % 3; if (e.code === 'KeyN') setSound('fx', !sound.on); if (e.code === 'KeyB') setSound('music', !sound.mu); if (e.code === 'KeyI') { invert = !invert; toast(invert ? 'Inverted pitch on' : 'Inverted pitch off'); }
     if (e.code === 'KeyH') { touched = true; $('help').classList.toggle('off'); return; }
   }
   if (!map.on && /^(Arrow|Space|Key[WASDQEF]|Shift)/.test(e.code)) { keys.add(e.code); used(); e.preventDefault(); }
 });
-const setSound = v => { sound.set(v); $('snd').textContent = v ? 'Sound: on' : 'Sound: off'; }; $('snd').textContent = sound.on ? 'Sound: on' : 'Sound: off'; $('snd').onclick = e => { setSound(!sound.on); e.currentTarget.blur(); };
-for (const [id, code] of [['tb', 'ShiftLeft'], ['ts', 'Space'], ['tf', 'KeyF']]) { const e = $(id), off = () => { keys.delete(code); e.classList.remove('dn'); }; e.addEventListener('pointerdown', v => { v.preventDefault(); e.setPointerCapture(v.pointerId); keys.add(code); if (code === 'KeyF') tap = true; e.classList.add('dn'); used(); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) e.addEventListener(t, off); e.addEventListener('contextmenu', v => v.preventDefault()); }
+const setSound = (k, v) => { sound.set(k, v); label(); }, label = () => { for (const [id, t, v] of [['mus', 'Music', sound.mu], ['snd', 'Sound FX', sound.on]]) { $(id).textContent = `${t}: ${v ? 'on' : 'off'}`; $(id).setAttribute('aria-pressed', v); } }; label();
+$('mus').onclick = e => { setSound('music', !sound.mu); e.currentTarget.blur(); }; $('snd').onclick = e => { setSound('fx', !sound.on); e.currentTarget.blur(); };
+for (const [id, code] of [['tb', 'ShiftLeft'], ['ts', 'Space'], ['tf', 'KeyF']]) { const e = $(id), off = () => { keys.delete(code); e.classList.remove('dn'); }; e.addEventListener('pointerdown', v => { v.preventDefault(); if (pad?.t < 0) { launch(); return; } e.setPointerCapture(v.pointerId); keys.add(code); if (code === 'KeyF') tap = true; e.classList.add('dn'); used(); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) e.addEventListener(t, off); e.addEventListener('contextmenu', v => v.preventDefault()); }
 $('tc').onclick = () => { camMode = (camMode + 1) % 3; };
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); fingers.clear(); stick.id = null; stick.x = stick.y = 0; });
-canvas.addEventListener('pointerdown', e => { if (e.button === 2) { keys.add('KeyF'); tap = true; used(); return; } canvas.setPointerCapture(e.pointerId); fingers.add(e.pointerId); used(); if (stick.id === null) { stick.id = e.pointerId; stick.x0 = e.clientX; stick.y0 = e.clientY; } });
+canvas.addEventListener('pointerdown', e => { if (pad?.t < 0) { launch(); return; } if (e.button === 2) { keys.add('KeyF'); tap = true; used(); return; } canvas.setPointerCapture(e.pointerId); fingers.add(e.pointerId); used(); if (stick.id === null) { stick.id = e.pointerId; stick.x0 = e.clientX; stick.y0 = e.clientY; } });
 canvas.addEventListener('pointermove', e => { if (e.pointerId !== stick.id) return; const R = Math.min(innerWidth, innerHeight) * 0.26; stick.x = clamp((e.clientX - stick.x0) / R, -1, 1); stick.y = clamp((e.clientY - stick.y0) / R, -1, 1); });
 const up = e => { if (e.button === 2) keys.delete('KeyF'); fingers.delete(e.pointerId); if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; } }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', e => e.preventDefault());
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt), on = (...c) => c.some(k => keys.has(k)) ? 1 : 0, curve = v => v * (0.45 + 0.55 * Math.abs(v));
@@ -88,10 +98,21 @@ const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt), on = (...c) => c.
 const ground = (b, p) => { t1.subVectors(p, b.pos); const D = t1.length(); return b.star ? D - b.R * (b.hole ? 1.15 : 1.05) : D - b.R - (D < b.R * 1.5 ? Math.max(b.height(t1.divideScalar(D)), b.kind === KIND.EARTH ? 0 : -1e9) : 0); };
 const ax = {}, WALL = 0.60, rel = V();
 const inTube = p => { const a = hel.axis(rel.subVectors(p, ice.pos), ax); return a && !a.open && a.D < a.r * WALL ? a : null; };
-const altOf = (b, p) => { const g = ground(b, p); if (b !== ice || g > 400) return g; const a = inTube(p); return a ? Math.max(g, a.r * WALL - a.D + 9) : g; };
-const EDGE = 30 * LY; let near = earth, alt = 90, cave = 0, tube = false, ftl = false;
+const altOf = (b, p) => { let g = ground(b, p); if (b === earth && g < 2500) { const o = base.over(p); if (o !== null) g = Math.min(g, o); } if (b !== ice || g > 400) return g; const a = inTube(p); return a ? Math.max(g, a.r * WALL - a.D + 9) : g; };
+const EDGE = 30 * LY; let near = earth, alt = 3, cave = 0, tube = false, ftl = false;
 
+// Разгон: 1.7 с прогрев, потом ускорение по магнитной полосе через кольца
+const HOLD = 1.7, ACC = 74, launch = () => { if (!pad || pad.t >= 0) return; pad.t = 0; sound.start(); sound.launch(HOLD); document.body.classList.remove('pad'); used(); };
+function runup(dt) {
+  near = earth; pad.w += dt; ship.push = ship.bank = 0; ship.q.copy(base.q); ship.dir.set(0, 0, -1).applyQuaternion(ship.q); let s = 0;
+  if (pad.t >= 0) { pad.t += dt; const k = Math.max(0, pad.t - HOLD); s = ACC * k * k / 2; ship.v = ACC * k; ship.power = Math.min(1, 0.15 + 0.85 * ss(0, HOLD, pad.t)); base.go = ss(0.2, HOLD, pad.t); base.arm = ss(0, HOLD * 0.9, pad.t); combat.shake = Math.max(combat.shake, 0.30 * ss(HOLD * 0.4, HOLD, pad.t)); } else { ship.v = 0; ship.power = 0.06; base.go = base.arm = 0; }
+  padZ = -s; base.world(0, SHIP_Y + 0.10 * Math.sin(pad.w * 1.3) * (pad.t < 0 ? 0 : 1) + s * 0.004, -s, ship.p); alt = SHIP_Y; if (s > -END - 6) { pad = null; ship.push = 0; toast('You have control', 'Open the star map to choose a destination'); }
+}
+// Пока ждём - камера медленно ходит вокруг корабля, после нажатия плавно встаёт за корму
+const padView = () => { const a = 0.34 + 0.46 * Math.sin(pad.w * 0.13 + 0.6), wide = 1 + 0.75 * Math.max(0, 1 - camera.aspect), r = (27 + 4 * Math.sin(pad.w * 0.07)) * wide, k = pad.t < 0 ? 0 : ss(0, HOLD + 0.5, pad.t); if (k >= 1) return;
+  const e = base.world(Math.sin(a) * r, 6.2 + 2.2 * Math.sin(pad.w * 0.09 + 1) + 2 * (wide - 1), Math.cos(a) * r), at = base.world(-0.5, 5.4, -5 + padZ), q = lookQ(at.sub(e).normalize(), base.d, new THREE.Quaternion()); cam.p.lerp(e, 1 - k); camera.quaternion.slerp(q, 1 - k); camera.updateMatrixWorld(); };
 function fly(dt) {
+  if (pad) { runup(dt); return; }
   near = null; alt = Infinity; let clear = Infinity; const tgt = ap?.b;
   for (const b of solids) { const a = altOf(b, ship.p); if (a < alt) { alt = a; near = b; } if (b !== tgt && a < clear) clear = a; }
   const solid = !near.star, up = V().subVectors(ship.p, near.pos).normalize(), close = solid ? ss(0.7, 0.12, alt / near.R) : 0;
@@ -138,7 +159,7 @@ function fly(dt) {
   if (!ftl && ship.v > LIGHT) { ftl = true; warp.go(); sound.light(); toast('Light speed passed', 'Speed is now shown in light years per second'); } else if (ftl && ship.v < LIGHT * 0.5) ftl = false;
   if (near === ice) { rel.subVectors(ship.p, ice.pos); if (hel.bump(rel)) ship.p.addVectors(rel, ice.pos);
     const g = ground(ice, ship.p); if (g > 5) tube = false; else { const a = hel.axis(rel.subVectors(ship.p, ice.pos), ax); if (!a || a.open) tube = false; else if (a.D < a.r * (WALL - 0.02)) tube = true; else if (tube) { const k = a.r * (WALL - 0.03) / a.D; ship.p.subVectors(rel, a.c).multiplyScalar(k).add(a.c).add(ice.pos); } } } else tube = false;
-  if (near.city && alt < 6000) { rel.subVectors(ship.p, near.pos); const was = rel.clone(); if (flora.bump(near, rel)) { const n = was.subVectors(rel, was).normalize(), d = V(0, 0, -1).applyQuaternion(ship.q), k = d.dot(n), u = rel.clone().normalize(); ship.p.addVectors(rel, near.pos); ship.v = Math.min(ship.v, 170);
+  if ((near.city || near === earth) && alt < 6000) { rel.subVectors(ship.p, near.pos); const was = rel.clone(); if (near === earth && base.bump(rel) || near.city && flora.bump(near, rel)) { const n = was.subVectors(rel, was).normalize(), d = V(0, 0, -1).applyQuaternion(ship.q), k = d.dot(n), u = rel.clone().normalize(); ship.p.addVectors(rel, near.pos); ship.v = Math.min(ship.v, 170);
     if (k < 0.12) { const t = d.clone().addScaledVector(n, 0.15 - k); if (t.lengthSq() < 0.12) t.crossVectors(n, u); t.normalize(); const x = V().crossVectors(d, t); if (x.lengthSq() > 1e-8) ship.q.premultiply(new THREE.Quaternion().setFromAxisAngle(x.normalize(), Math.min(d.angleTo(t), dt * 1.8))).normalize(); } } /* отворачивает вдоль стены */ } // стены домов
   cave = damp(cave, tube ? 1 : 0, 2.5, dt);
   const a2 = altOf(near, ship.p); const lo = near.kind === KIND.EARTH || near.kind === KIND.SEA ? 9 : 5; if (!tube && a2 < lo) ship.p.addScaledVector(up, lo - a2); alt = Math.max(altOf(near, ship.p), 0);
@@ -150,16 +171,17 @@ function follow(dt, snap) {
   const fast = clamp(Math.log10(Math.max(ship.v, 300) / 300) / 9, 0, 1), fov = 60 + 26 * Math.sqrt(fast); cam.fov = snap ? fov : damp(cam.fov, fov, 2, dt);
   cam.p.set(0, h, b).applyQuaternion(inside ? ship.q : cam.q).add(ship.p); if (tube) { const a = hel.axis(rel.subVectors(cam.p, ice.pos), ax); if (a && !a.open && a.D > a.r * 0.62 && ground(ice, cam.p) < 3) cam.p.subVectors(rel, a.c).multiplyScalar(a.r * 0.62 / a.D).add(a.c).add(ice.pos); } else if (!near.star && alt < 3000) { const a = altOf(near, cam.p); if (a < 2.5) cam.p.addScaledVector(V().subVectors(cam.p, near.pos).normalize(), 2.5 - a); }
   camera.quaternion.copy(cam.q); if (!inside) camera.quaternion.multiply(q1.setFromAxisAngle(X, -0.075)); const sh = (ship.power > 0.8 ? 0.0012 : 0) + combat.shake * combat.shake * 0.02; camera.quaternion.multiply(q1.setFromAxisAngle(X, Math.sin(time.value * 43) * sh)).multiply(q1.setFromAxisAngle(Y, Math.sin(time.value * 37 + 1) * sh));
-  camera.position.set(0, 0, 0); camera.updateMatrixWorld();
+  camera.position.set(0, 0, 0); camera.updateMatrixWorld(); if (pad) padView();
 }
 
 // ---------- Кадр ----------
 const maxPR = Math.min(devicePixelRatio, low ? 1.25 : 1.5); let pr = query.has('pr') ? Number(query.get('pr')) || 1 : Math.min(maxPR, 1), avg = 16, hold = 3, good = 0, cap = maxPR; // cap: выше уже пробовали, не потянуло
 const resize = () => { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; cosmos.uPx.value = pr * Math.max(0.8, innerHeight / 900); flare.u.uAsp.value = camera.aspect; }; addEventListener('resize', resize); resize();
 const proj = (n, f) => { camera.fov = cam.fov; camera.near = n; camera.far = f; camera.updateProjectionMatrix(); };
-let vis = 0; const labels = []; for (let i = 0; i < 12; i++) { const e = document.createElement('div'); e.className = 'lb'; e.innerHTML = '<i></i><span></span>'; $('lbs').append(e); labels.push(e); }
+let vis = 0, shTick = false; const labels = []; for (let i = 0; i < 12; i++) { const e = document.createElement('div'); e.className = 'lb'; e.innerHTML = '<i></i><span></span>'; $('lbs').append(e); labels.push(e); }
 const setNum = (id, [a, b]) => { const e = $(id), s = a + '|' + b; if (e._s === s) return; e._s = s; const n = document.createElement('i'), u = document.createElement('small'); if (a.length > 6) n.className = 's'; for (const c of a) if (c >= '0' && c <= '9') { const d = document.createElement('u'); d.textContent = c; n.append(d); } else n.append(c); /* каждая цифра в клетке одной ширины, поле не двигается */ u.textContent = b; e.replaceChildren(n, u); };
 
+const LOWSUN = new THREE.Color(0.95, 0.68, 0.42);
 const GROUND = [[0.7, 0.75, 0.8], [0.35, 0.3, 0.27], [0.5, 0.42, 0.3], [0.55, 0.32, 0.18], [0.5, 0.16, 0.06], [0.25, 0.3, 0.3], [0.5, 0.45, 0.4], [0.35, 0.30, 0.27]], ICEBLUE = new THREE.Color(0.25, 0.6, 0.85);
 const DUST = { [KIND.ICE]: [0.9, 0.95, 1], [KIND.DESERT]: [0.9, 0.68, 0.45], [KIND.LAVA]: [1.5, 0.55, 0.15] };
 const env = { air: 1, day: 1, sa: 0, sun: null }, dots = () => { let s = null, m = 2.5e10; for (const x of STARS) { const d = cam.p.distanceTo(x.pos); if (d < m) { m = d; s = x.id; } } return s ? planets.filter(p => p.sys === s && p.dot) : []; };
@@ -168,7 +190,7 @@ const saturn = planets.find(p => p.name === 'Saturn'); let fight = 0, tap = fals
 function act(dt) {
   const off = V().subVectors(ship.p, cam.p), f = V(0, 0, -1).applyQuaternion(ship.q), au = ship.p.length() / 2.2e8, rs = t1.subVectors(ship.p, saturn.pos).length() / saturn.R, ring = rs > 1.2 && rs < 2.5 && Math.abs(t1.dot(saturn.uniforms.uN.value)) < saturn.R * 0.06;
   let dens = ship.v > LIGHT * 0.5 ? 0 : ring || (au > 2 && au < 3.5) ? 0.25 : 0.08; /* вдали от пояса камни редкие */ if (near.star) dens *= near.hole ? 1 : ss(0.6, 2, alt / near.R); else if (!ring) dens *= ss(0.14, 0.40, alt / near.R);
-  const firing = (tap || keys.has('KeyF')) && !map.on; tap = false; fight = firing ? 3 : Math.max(0, fight - dt); combat.update({ dt, dir: ship.dir, v: ship.v, off, dens, icy: ring, firing, canFire: ship.v < LIGHT, f, flyer, ship, ground: !near.star && alt < 30000 ? p => altOf(near, t3.copy(ship.p).add(p)) : null });
+  const firing = (tap || keys.has('KeyF')) && !map.on && !pad; tap = false; fight = firing ? 3 : Math.max(0, fight - dt); combat.update({ dt, dir: ship.dir, v: ship.v, off, dens, icy: ring, firing, canFire: ship.v < LIGHT, f, flyer, ship, ground: !near.star && alt < 30000 ? p => altOf(near, t3.copy(ship.p).add(p)) : null });
   for (const e of combat.on.splice(0)) if (e === 'hit') { toast('Collision', 'The shield held'); ship.v *= 0.5; } else { $('kill').hidden = false; setNum('kn', [String(combat.kills), '']); }
   flyer.update(dt, { power: ship.power, warp: ss(LIGHT * 0.3, LIGHT * 3, ship.v), air: env.air, fire: fight > 0 }); const uz = V().subVectors(ship.p, near.pos).normalize(); meteors.update(dt, uz, f, off, near.star || near.name === 'Venus' ? 0 : env.air, env.day);
 }
@@ -184,24 +206,39 @@ function draw(dt, budget = 3) {
   // Дневное небо гасит звёзды
   const air = !near.star && near.atm ? Math.exp(-alt / (near.R * near.atm.H * 2)) : 0, uz = V().subVectors(cam.p, near.pos).normalize(), sd = V().subVectors(sun.pos, cam.p).normalize(), day = near.star ? 0 : ss(-0.12, 0.2, uz.dot(near.sun || sd));
   cosmos.uDim.value = 1 - 0.95 * air * day; renderer.setRenderTarget(null); renderer.clear(); proj(0.1, 10); renderer.render(cosmos.scene, camera);
-  for (const e of list) { renderer.clearDepth(); proj(e.n, e.f); renderer.render(e.p ? e.p.scene : e.s.scene, camera); }
   // Видимость светила
   let lit = 1; for (const p of planets) {
     t1.subVectors(ship.p, p.pos); const b = t1.dot(sd); if (b > 0) continue; const m = Math.sqrt(Math.max(0, t1.lengthSq() - b * b)); lit = Math.min(lit, ss(p.R * 0.997, p.R * 1.004 + 60, m)); }
   if (!near.star && alt < 9000) for (let t = 20, i = 0; i < 22 && lit > 0; i++, t *= 1.38) { t2.copy(ship.p).addScaledVector(sd, t); lit = Math.min(lit, clamp(0.5 + altOf(near, t2) / (t * 0.04 + 4), 0, 1)); }
   vis = damp(vis, lit, 9, dt);
-  key.position.copy(sd); key.color.setRGB(...sun.col); key.intensity = 3.6 * lit * Math.min(1, Math.sqrt(sa / 0.004)) * (1 + 2.4 * ss(0.03, 0.5, sa)); hemi.position.copy(uz); hemi.intensity = storm.I * 2.5 + (near.star ? 0 : ss(1.2, 0, alt / near.R) * day) * 1.3 + 0.75; hemi.color.setRGB(...(near.atm ? [0.55, 0.72, 1] : [0.5, 0.5, 0.65])); hemi.groundColor.setRGB(...(GROUND[near.kind] || GROUND[1]));
+  const bd = near === earth ? cam.p.distanceTo(t1.copy(base.pos).add(earth.pos)) : 1e12, atBase = bd < 45000; base.group.visible = atBase; local.fog.density = atBase ? 0.000085 : 0;
+  key.target.position.set(0, 0, 0); if (atBase) base.world(-4, 0, -170, key.target.position).sub(cam.p); key.position.copy(sd).multiplyScalar(800).add(key.target.position); key.shadow.intensity = bd < 2500 ? 1 : 0; if (bd < 1500 && (shTick = !shTick)) renderer.shadowMap.needsUpdate = true;
+  key.color.setRGB(...sun.col); if (air > 0.01) { const mu = uz.dot(sd), h = near.atm.H, D = Math.exp(-alt / near.R / h), o = mu > -0.02 ? D * h / (Math.max(mu, 0) + Math.exp(-Math.max(mu, 0) * 5) / Math.sqrt(1.5708 / h)) : D * h * 8, B = near.uniforms.uBeta.value, m = near.uniforms.uMie.value; key.color.r *= Math.exp(-(B.x + m) * o); key.color.g *= Math.exp(-(B.y + m) * o); key.color.b *= Math.exp(-(B.z + m) * o); } // у горизонта солнце золотое
+  key.intensity = 3.6 * lit * Math.min(1, Math.sqrt(sa / 0.004)) * (1 + 2.4 * ss(0.03, 0.5, sa)); hemi.position.copy(uz); hemi.intensity = storm.I * 2.5 + (near.star ? 0 : ss(1.2, 0, alt / near.R) * day) * 1.3 + 0.75; hemi.color.setRGB(...(near.atm ? [0.55, 0.72, 1] : [0.5, 0.5, 0.65])); hemi.groundColor.setRGB(...(GROUND[near.kind] || GROUND[1]));
+  { const S = flyer.sky, w = air * (0.12 + 0.88 * day), lo = 1 - ss(0.05, 0.45, uz.dot(sd)), g = GROUND[near.kind] || GROUND[1], gl = (near.star ? 0 : ss(1.2, 0, alt / near.R)) * (0.06 + 0.94 * day); S.rUp.value.copy(uz); S.rSun.value.copy(sd); S.rSc.value.copy(key.color).multiplyScalar(lit); // что отражает обшивка
+    S.rZen.value.setRGB(0.10, 0.22, 0.46).multiplyScalar(w * 1.3); S.rHor.value.setRGB(0.62, 0.74, 0.86).lerp(LOWSUN, lo).multiplyScalar(w * 1.15); S.rGnd.value.setRGB(...g).multiplyScalar(gl * 0.55); if (cave > 0.01) for (const k of ['rZen', 'rHor', 'rGnd']) S[k].value.lerp(ICEBLUE, cave); }
   if (cave > 0.01) { hemi.intensity = hemi.intensity * (1 - cave) + 1.5 * cave; hemi.color.lerp(ICEBLUE, cave); hemi.groundColor.lerp(ICEBLUE, cave); key.intensity *= 1 - cave; }
   flyer.root.position.subVectors(ship.p, cam.p); flyer.root.quaternion.copy(ship.q).multiply(q1.setFromAxisAngle(Z, -ship.bank)).multiply(q1.setFromAxisAngle(X, input.y * 0.12)); 
   const dc = DUST[near.kind] || (near.name === 'Mars' ? DUST[KIND.DESERT] : null), snow = dc ? air : 0, wet = near.kind === KIND.EARTH || near.kind === KIND.SEA; env.air = air; env.day = day; env.sa = sa; env.sun = sun; dust.update(ship.dir, ship.v, dt, Math.max(ss(600, 12000, ship.v) * (1 - air) * 0.55, snow * 0.45 * ss(20, 200, ship.v)), snow > 0.3 ? dc : [0.34, 0.42, 0.58]);
-  renderer.clearDepth(); proj(0.6, 9000); flora.uPx.value = combat.uPx.value = renderer.domElement.height * camera.projectionMatrix.elements[5] * 0.5; renderer.render(local, camera);
+  flora.uPx.value = combat.uPx.value = renderer.domElement.height * 0.5 / Math.tan(cam.fov * Math.PI / 360); if (atBase) base.update(cam.p, time.value, flora.uPx.value, pad ? padZ : 1e4);
+  // У базы корабль, постройки и горы делят одну глубину: сплошное (слой 1) рисуется до рельефа, и закрытые им скалы не считаются; огни и струи - после
+  const eb = atBase && list[list.length - 1]?.p === earth;
+  for (const e of list) { renderer.clearDepth(); proj(e.n, e.f); if (eb && e.p === earth) { camera.layers.set(1); renderer.render(local, camera); camera.layers.set(0); } renderer.render(e.p ? e.p.scene : e.s.scene, camera); }
+  if (!eb) { renderer.clearDepth(); proj(0.6, 9000); camera.layers.enable(1); } renderer.render(local, camera); camera.layers.set(0);
   t1.copy(sd).project(camera); const front = t2.copy(sd).applyQuaternion(q1.copy(camera.quaternion).invert()).z < 0, edge = Math.max(Math.abs(t1.x), Math.abs(t1.y));
   let I = front ? vis * ss(1.5, 0.95, edge) * clamp(Math.sqrt(sa / 0.012) - 0.02, 0, 1.25) * (near.star ? 1 : 1 - 0.35 * air) * (1 - 0.72 * ss(0.03, 0.18, sa)) * (1 - ss(0.2, 0.4, sa)) : 0;
   const z = -t2.z, G = sun.hole ? 0 : ss(0.012, 0.13, sa) * (1 - 0.86 * ss(0.14, 0.40, sa)) * vis * ss(-0.05, 0.4, z); if (sun.hole) I = 0;
   flare.main.visible = I > 0.01; flare.glare.visible = G > 0.01; flare.u.uG.value = G; flare.u.uD.value = Math.tan(Math.asin(Math.min(0.97, sa))) * camera.projectionMatrix.elements[5];
   if (I > 0.01 || G > 0.01) { flare.u.uP.value.set(t1.x, t1.y); flare.u.uI.value = I; flare.u.uC.value.set(...sun.col); renderer.render(flare.scene, flare.cam); }
   warp.render(renderer, dt, t1.copy(ship.dir).multiplyScalar(1000).project(camera));
-  sound.update({ power: ship.power, v: ship.v, air, cave: tube, chord: near.star ? 0 : near.kind + 1 }); hud();
+  shore(wet && air > 0.02); sound.update({ power: ship.power, v: ship.v, air, cave: tube, chord: near.star ? 0 : near.kind + 1, ...sea }); hud();
+}
+// Где вода: каждый кадр одна проба вокруг корабля, 8 направлений на 4 дальностях
+const sea = { sea: 0, coast: 0, h: 1e9 }, probe = new Float32Array(32); let pi = 0;
+function shore(on) {
+  if (!on) { sea.sea = sea.coast = 0; sea.h = 1e9; probe.fill(0); return; }
+  const o = t1.subVectors(ship.p, near.pos), D = o.length(); sea.h = D - near.R; if (sea.h > 3000) { sea.sea = sea.coast = 0; return; } pi = (pi + 1) % 32; const a = pi * 2.399963, r = [60, 220, 480, 900][pi & 3]; t2.set(o.y, o.z, o.x).cross(o).normalize(); t3.copy(o).normalize().cross(t2);
+  probe[pi] = near.height(o.addScaledVector(t2, Math.cos(a) * r).addScaledVector(t3, Math.sin(a) * r).normalize()) < 0.5 ? 1 : 0; let f = 0, n = 0; for (let i = 0; i < 32; i++) { const w = 4 - (i & 3); f += probe[i] * w; n += w; } sea.sea = f / n; sea.coast = Math.min(1, 5 * sea.sea * (1 - sea.sea));
 }
 function hud() {
   setNum('spd', speed(ship.v)); setNum('alt', dist(Math.max(0, alt))); const n = tube ? 'to the tunnel walls' : near.star ? `${near.hole ? 'to the black hole' : 'to the star'} ${near.name}` : `altitude, ${near.name}`; if ($('altn').textContent !== n) $('altn').textContent = n;
@@ -227,11 +264,11 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || query.has
 let ask = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); ask = e; $('ins').hidden = false; }); addEventListener('appinstalled', () => { $('ins').hidden = true; }); $('ins').onclick = () => { ask?.prompt(); $('ins').hidden = true; };
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 
-window.__game = { THREE, warp, storm, flora, places, combat, meteors, flyer, act, cosmos, camera, env, dots, ship, cam, planets, earth, ice, rust, hel, sound, inTube, STARS, get tube() { return tube; },  solids, renderer, eng, map, go, keys, fly, follow, draw, time, get ap() { return ap; }, get alt() { return alt; }, stats: () => ({ avg, pr, tiles: planets.map(p => p.nodes), slots: eng.slots.length, built: eng.built, prog: renderer.info.programs.length }),
+window.__game = { THREE, base, launch, get pad() { return pad; }, set pad(v) { pad = v; }, warp, storm, flora, places, combat, meteors, flyer, act, cosmos, camera, env, dots, ship, cam, planets, earth, ice, rust, hel, sound, inTube, STARS, get tube() { return tube; },  solids, renderer, eng, map, go, keys, fly, follow, draw, time, get ap() { return ap; }, get alt() { return alt; }, stats: () => ({ avg, pr, tiles: planets.map(p => p.nodes), slots: eng.slots.length, built: eng.built, prog: renderer.info.programs.length }),
   pause(v = true) { paused = v; last = performance.now(); }, setCam(n) { camMode = n; },
   // Неподвижный кадр: тело, направление от центра, высота, курс (азимут от севера) и тангаж в градусах
   shot({ b = ice, lat = 10, lon = 0, dir, h = 500, az = 0, pitch = 0, at, camMode: c = 0 }) {
-    paused = true; camMode = c; const d = dir ? dir.clone().normalize() : ll(lat, lon); ship.p.copy(d).multiplyScalar(b.R + (b.star ? 0 : Math.max(b.height(d), b.kind === KIND.EARTH ? 0 : -1e9)) + h).add(b.pos);
+    paused = true; pad = null; document.body.classList.remove('pad'); camMode = c; const d = dir ? dir.clone().normalize() : ll(lat, lon); ship.p.copy(d).multiplyScalar(b.R + (b.star ? 0 : Math.max(b.height(d), b.kind === KIND.EARTH ? 0 : -1e9)) + h).add(b.pos);
     if (at) lookQ(at.clone().sub(ship.p).normalize(), at.up || Y, ship.q); else { const n = Y.clone().addScaledVector(d, -d.y).normalize(), e = n.clone().cross(d), a = az * Math.PI / 180, p = pitch * Math.PI / 180; lookQ(n.multiplyScalar(Math.cos(a)).addScaledVector(e, Math.sin(a)).multiplyScalar(Math.cos(p)).addScaledVector(d, Math.sin(p)), d, ship.q); }
     ship.dir.set(0, 0, -1).applyQuaternion(ship.q); ship.push = ship.bank = 0; ship.v = 200; time.value += 0.5; near = b; alt = h; follow(1, true); act(0.02); for (let i = 0; i < 16; i++) draw(1, 40);
   },

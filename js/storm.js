@@ -21,12 +21,13 @@ export class Storm {
     if (depth < 2) for (let n = depth ? 1 : 7; n--;) { const i = Math.floor(rnd(0.08, 0.8) * p.length), L = a.distanceTo(b) * rnd(0.12, 0.34), d = V().subVectors(b, a).normalize().add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(0.85)).normalize(); this.path(p[i], p[i].clone().addScaledVector(d, L), L * 0.13, w * 0.42, out, depth + 1); }
   }
   // cam - корабль относительно центра планеты, dir - куда летим
-  strike(P, cam, dir, dist = rnd(900, 5200)) {
+  strike(P, cam, dir, dist) { // часть ударов рядом, часть за горизонтом
+    if (!dist) { const k = Math.random(); dist = k < 0.24 ? rnd(220, 700) : k < 0.66 ? rnd(900, 3000) : rnd(3000, 6000); }
     const up = cam.clone().normalize(), f = dir.clone().addScaledVector(up, -dir.dot(up)); if (f.lengthSq() < 0.01) f.set(up.y, up.z, up.x).cross(up); f.normalize().applyAxisAngle(up, rnd(-0.75, 0.75));
     const n = cam.clone().addScaledVector(f, dist).normalize(), h = Math.max(P.height(n), 0), H = Math.max(h + 900, Math.min(3300, Math.max(1700, P.R * 0.0205))); this.o.copy(n).multiplyScalar(P.R + h); this.top.copy(n).multiplyScalar(P.R + H).addScaledVector(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)), 350);
     const seg = []; this.path(this.top.clone().sub(this.o), V(), (H - h) * 0.13, 1, seg); const A = this.g.attributes; this.n = Math.min(seg.length, MAX);
     for (let i = 0; i < this.n; i++) { const [a, b, w] = seg[i], d = V().subVectors(b, a).normalize(); for (let j = 0; j < 4; j++) { const p = j > 1 ? b : a, q = i * 4 + j; A.position.setXYZ(q, p.x, p.y, p.z); A.dir.setXYZ(q, d.x, d.y, d.z); A.k.setXY(q, j & 1 ? 1 : -1, w); } }
-    for (const k in A) A[k].needsUpdate = true; this.g.setDrawRange(0, this.n * 6); this.t = 0; this.t2 = rnd(0.10, 0.22); this.P = P; this.count++; for (const m of [this.bolt, this.glow]) P.scene.add(m); this.u.uW.value = rnd(1800, 3000); this.sound.thunder(cam.distanceTo(this.o));
+    for (const k in A) A[k].needsUpdate = true; this.g.setDrawRange(0, this.n * 6); this.t = 0; this.t2 = rnd(0.10, 0.22); this.P = P; this.count++; for (const m of [this.bolt, this.glow]) P.scene.add(m); this.u.uW.value = rnd(1800, 3000); { const o = V().subVectors(this.o, cam), r = V().crossVectors(dir, up).normalize(), S = new Float32Array(this.n * 7); for (let i = 0; i < this.n; i++) { const [a, b, w] = seg[i]; S.set([a.x + o.x, a.y + o.y, a.z + o.z, b.x + o.x, b.y + o.y, b.z + o.z, w], i * 7); } this.sound.thunder(S, r.toArray()); }
   }
   update(dt, P, cam, dir, night, alt) {
     const ok = P && P.atm && P.kind !== KIND.GAS && night > 0.5 && alt < 9000 && alt < P.R * 0.12; if (ok && (this.wait -= dt) <= 0) { this.strike(P, cam, dir); this.wait = rnd(3.5, 10); }

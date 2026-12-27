@@ -40,8 +40,14 @@ function panels() {
 }
 
 export function makeFlyer(time) {
-  const root = new THREE.Group(), [map, bump] = panels(), M = o => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o });
-  const hull = M({ map, bumpMap: bump, bumpScale: 1.2, roughness: 0.46, metalness: 0.30 }), plate = M({ map, bumpMap: bump, bumpScale: 1.2, color: 0x747d89, roughness: 0.42, metalness: 0.45 }), dark = M({ color: 0x15171a, roughness: 0.55, metalness: 0.7 }), accent = M({ map, bumpMap: bump, color: 0xff5a1f, roughness: 0.42, metalness: 0.25 }), steel = M({ color: 0x8b9199, roughness: 0.25, metalness: 0.95 }), glass = M({ color: 0x05080d, roughness: 0.04, metalness: 0.95, envMapIntensity: 1.6 });
+  const root = new THREE.Group(), [map, bump] = panels(), sky = { rUp: { value: new THREE.Vector3(0, 1, 0) }, rSun: { value: new THREE.Vector3(0, 1, 0) }, rZen: { value: new THREE.Color(0, 0, 0) }, rHor: { value: new THREE.Color(0, 0, 0) }, rGnd: { value: new THREE.Color(0, 0, 0) }, rSc: { value: new THREE.Color(0, 0, 0) } };
+  // Полированный металл: к звёздному небу добавлены отражения неба, горизонта с горами, земли и солнца вокруг корабля
+  const M = o => { const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...o }); m.onBeforeCompile = s => { Object.assign(s.uniforms, sky); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    uniform vec3 rUp,rSun,rZen,rHor,rGnd,rSc; vec3 skyRef(vec3 r, float ro){ float a=dot(r,rUp), s=max(dot(r,rSun),0.0), w=0.015+ro*0.5; vec3 h=r-rUp*a; float q=atan(h.x+h.y*0.37,h.z), m=0.055+0.035*sin(q*7.0+1.3)+0.022*sin(q*17.0)+0.010*sin(q*41.0+2.0);
+      vec3 c=mix(rHor,rZen,pow(clamp(a*1.25,0.0,1.0),0.42)); c+=rSc*(pow(s,5.0)*0.16+pow(s,mix(420.0,14.0,sqrt(ro)))*mix(16.0,1.2,sqrt(ro)))*smoothstep(-w,w,a-m*0.5); vec3 g=rGnd*(0.22+0.55*smoothstep(-0.9,0.0,a)); return mix(g,c,smoothstep(-w,w,a-m)); }`)
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    { vec3 rv=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix); float nv=clamp(dot(normal,normalize(vViewPosition)),0.0,1.0); vec3 f0=mix(vec3(0.05),diffuseColor.rgb,metalnessFactor), F=f0+(max(vec3(1.0-roughnessFactor),f0)-f0)*pow(1.0-nv,5.0); reflectedLight.indirectSpecular+=skyRef(rv,roughnessFactor*roughnessFactor)*F; }`); }; return m; };
+  const hull = M({ map, bumpMap: bump, bumpScale: 0.35, color: 0xa9b3c1, roughness: 0.10, metalness: 1.0, envMapIntensity: 1.9 }), plate = M({ map, bumpMap: bump, bumpScale: 0.35, color: 0x6f7a89, roughness: 0.13, metalness: 1.0, envMapIntensity: 1.9 }), dark = M({ color: 0x1d2025, roughness: 0.32, metalness: 0.8 }), accent = M({ map, bumpMap: bump, color: 0xff4a12, roughness: 0.18, metalness: 0.65, envMapIntensity: 1.6 }), steel = M({ color: 0xb4bac2, roughness: 0.12, metalness: 1.0, envMapIntensity: 1.8 }), glass = M({ color: 0x05080d, roughness: 0.04, metalness: 0.95, envMapIntensity: 1.6 });
   const neon = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.6, 3.2) }), heat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.7, 0.15) });
   const put = (p, g, m, mirror) => { p.add(new THREE.Mesh(g, m)); if (mirror) { const b = new THREE.Mesh(g, m); b.scale.x = -1; p.add(b); } }, box = (p, w, h, d, x, y, z, m, rx = 0, ry = 0, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.set(rx, ry, rz); p.add(b); return b; }, both = f => { f(-1); f(1); };
   // Центральный корпус: узкий гранёный клин с воротом и сужением к корме
@@ -89,7 +95,7 @@ export function makeFlyer(time) {
   put(root, wing([[.55, .45, 2.9, 2.0, .09, 1], [.95, 1.25, 4.0, 1.3, .06, 1], [1.18, 1.75, 4.7, .75, .03, 1]]), hull, true); put(root, wing([[1.06, 1.50, 4.35, 1.02, .05, 1], [1.19, 1.77, 4.72, .75, .035, 1]]), accent, true);
   put(root, loft([section(0, .06, 4.9, .68, .33, .33, .65), section(0, .06, 5.5, .52, .22, .22, .6)]), dark); box(root, .80, .07, .05, 0, .07, 5.52, heat);
   let open = 0.35, fold = 0; const pw = { v: 0.4 };
-  return { root, muzzles, flash(i) { flashes[i].visible = true; flashes[i].userData.t = 0.06; },
+  return { root, muzzles, sky, flash(i) { flashes[i].visible = true; flashes[i].userData.t = 0.06; },
     // power - тяга, warp - 0..1 сверхсвет, air - плотность воздуха, fire - идёт бой
     update(dt, { power, warp, air, fire }) {
       pw.v = power; plumeMat.uniforms.uP.value = power; plumeMat.uniforms.uW.value = warp; glow.color.setRGB(0.4 + power * 1.8, (0.9 + power * 2.4) * (1 - warp * 0.62), (2 + power * 4) * (1 - warp * 0.82)); const k = 1 - Math.exp(-dt * 2.6);
