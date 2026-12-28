@@ -3,6 +3,8 @@
 A browser game: take off from a launch base in the Tibesti mountains at sunset (press any key), then fly from Earth through the Solar System to the real neighbouring stars, fictional planets and a black hole.
 No build step and no dependencies to install: Three.js is in `vendor/`, planet maps are in `tex/`; the fictional worlds, the sea, all sounds and the ambient choir music are computed on the fly (thunder is calculated from the shape of each lightning bolt).
 
+Fight raider squadrons, blow up almost anything, visit real spacecraft, and try the missions from the star map: two ring runs and a race around Tycho. Press Esc for all controls.
+
 - Run: `node server.mjs`, then open http://localhost:5181
 - Before publishing: `node tools/stamp.mjs` (updates the file list and version in `sw.js`)
 
@@ -12,7 +14,7 @@ Three.js is distributed under the MIT licence, see `vendor/LICENSE`.
 
 - Real data: the positions of the neighbouring stars, the distances between planets, the surface maps, and the relief of Earth, the Moon, Mars and Mercury. Fine detail between map points is generated.
 - Planets and stars are smaller than in reality, so that flying between them stays fun.
-- Made up: the relief of Venus, Io, Europa and Titan, the planets of other stars, and the black hole Hecate. City outlines on Earth follow a night photo; the streets and buildings, and the brands on the city planet Lumina, are invented.
+- Made up: the relief of Venus, Io, Europa and Titan, the planets of other stars, the black hole Hecate, the raiders, the three missions, and sights such as Monument Valley and the Buried City. The Grand Canyon and Everest are sculpted by hand in their real places. City outlines on Earth follow a night photo; the streets and buildings, and the brands on the city planet Lumina, are invented.
 
 ## Credits
 

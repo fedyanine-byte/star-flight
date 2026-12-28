@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pieces, rayBoxes, knock, mend, Debris, BACK } from './ruin.js';
 // Стартовая база в горах Тибести: площадка на опорах над ущельем, магнитная полоса с кольцами, башни, радары, ангары.
 // Локальные оси: x - вправо, y - вверх от настила, -z - направление старта. Начало - центр стартового круга.
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), C = (r, g, b) => new THREE.Color(r, g, b), PI = Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -16,10 +17,11 @@ class Kit {
       if (uv) b.u.push(U.getX(i) * uv[0], U.getY(i) * uv[1]); else if (ax > ay && ax > az) b.u.push(z + du, y + dv); else if (ay > az) b.u.push(x + du, z + dv); else b.u.push(x + du, y + dv);
       v.applyMatrix3(nm).normalize(); b.n.push(v.x, v.y, v.z); b.c.push(...col); b.k.push(...(k || [0, 0, 0]));
     }
+    (b.s ||= []).push(o, P.count);
     if (g.index) for (let i = 0; i < g.index.count; i++) b.i.push(o + g.index.getX(i)); else for (let i = 0; i < P.count; i++) b.i.push(o + i); return this;
   }
   build(mats, shadow = true) {
-    const G = new THREE.Group(); for (const k in this.m) { const b = this.m[k], g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', b.p, 3], ['normal', b.n, 3], ['uv', b.u, 2], ['color', b.c, 3], ...(k === 'emis' ? [['k', b.k, 3]] : [])]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); g.setIndex(b.i); const m = new THREE.Mesh(g, mats[k]); m.castShadow = shadow && !['emis', 'mark', 'pool'].includes(k); m.receiveShadow = m.castShadow || k === 'mark'; if (k === 'mark') m.renderOrder = 1; if (k === 'pool') m.renderOrder = 2; G.add(m); }
+    const G = new THREE.Group(); for (const k in this.m) { const b = this.m[k], g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', b.p, 3], ['normal', b.n, 3], ['uv', b.u, 2], ['color', b.c, 3], ...(k === 'emis' ? [['k', b.k, 3]] : [])]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); g.setIndex(b.i); const m = new THREE.Mesh(g, mats[k]); m.userData.pieces = b.s; m.userData.kind = k; m.castShadow = shadow && !['emis', 'mark', 'pool'].includes(k); m.receiveShadow = m.castShadow || k === 'mark'; if (k === 'mark') m.renderOrder = 1; if (k === 'pool') m.renderOrder = 2; G.add(m); }
     return G;
   }
 }
@@ -83,15 +85,28 @@ export class Base {
         fragmentShader: 'varying vec3 vC; varying float vS; void main(){ vec2 q=gl_PointCoord*2.0-1.0; float r=dot(q,q); if(r>1.0) discard; float e=1.0-r; gl_FragColor=vec4(vC*(vS>0.5?e*e*0.10:exp(-r*26.0)+0.16*e*e*exp(-r*3.0)),1.); }' }) };
     this.group = new THREE.Group(); this.group.visible = false; this.group.quaternion.copy(this.q); this.K = new Kit(); this.L = new Lights();
     this.deck(); this.legs(); this.runway(); this.pad(); this.gantry(); this.tower(); this.radars(); this.hangars(flyer); this.tanks(); this.clutter(); this.drones(); this.signs();
-    this.group.add(this.K.build(this.mats), this.L.build(this.mats.pts)); this.K = this.L = null; let tri = 0; this.group.traverse(o => { if (o.geometry?.index) tri += o.geometry.index.count / 3; }); this.tris = tri;
+    this.group.add(this.body = this.K.build(this.mats), this.dots = this.L.build(this.mats.pts)); this.hits = 0; this.dead = 0; this.heap = new Debris(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }), low ? 60 : 130, 10); this.group.add(this.heap.m); this.K = this.L = null; let tri = 0; this.group.traverse(o => { if (o.geometry?.index) tri += o.geometry.index.count / 3; }); this.tris = tri;
   }
   // Высота рельефа под точкой площадки относительно высоты h
   land(x, z, h = this.h) { const e = V().copy(this.d).multiplyScalar(this.P.R + h).addScaledVector(this.r, x).addScaledVector(this.f, -z), L = e.length(); return this.P.height(e.divideScalar(L)) + this.P.R - L; }
   world(x, y, z, o = V()) { return o.copy(this.pos).addScaledVector(this.r, x).addScaledVector(this.d, y).addScaledVector(this.f, -z).add(this.P.pos); }
   local(p, o = this.t) { return o.subVectors(p, this.P.pos).sub(this.pos).applyQuaternion(this.qi); }
   inside(x, z, m = 0) { return this.polys.some(p => p.every((a, i) => { const b = p[(i + 1) % p.length], ex = b[0] - a[0], ez = b[1] - a[1]; return (ex * (z - a[1]) - ez * (x - a[0])) / Math.hypot(ex, ez) > -m; })); }
-  over(p) { const q = this.local(p); return q.y > -6 && q.y < 4000 && Math.abs(q.x) < 160 && q.z < 70 && q.z > END - 5 && this.inside(q.x, q.z) ? q.y : null; } // высота над настилом
-  bump(p) { // стены: вертикальные ящики [x, z, полуширины, низ, верх]; p - относительно центра планеты
+  over(p) { if (this.dead) return null; const q = this.local(p); return q.y > -6 && q.y < 4000 && Math.abs(q.x) < 160 && q.z < 70 && q.z > END - 5 && this.inside(q.x, q.z) ? q.y : null; } // высота над настилом
+  // ---------- Базу тоже можно разнести ----------
+  prep() { if (this.sets) return this.sets; this.sets = this.body.children.map(m => ({ m, Q: pieces(m), k: m.userData.kind })); return this.sets; }
+  ray(a, d, L) { if (this.dead || Math.abs(a.x) > 260 || a.z > 160 || a.z < END - 120 || a.y > 170 || a.y < -60) return null; let b = null; for (const s of this.prep()) { if (!/hull|dark|glass|win/.test(s.k)) continue; const t = rayBoxes(s.Q, a, d, b ?? L); if (t !== null) b = t; } if (d.y < 0 && a.y > 0) { const t = -a.y / d.y; if (t < (b ?? L) && this.inside(a.x + d.x * t, a.z + d.z * t)) b = t; } return b; }
+  strike(p, d) { // попадание: выбивает детали; много попаданий - цепной взрыв
+    this.hits++; this.last = 0; this.chip(p, 3.2, 12, d); if (this.hits >= 30 && !this.wave) { this.wave = { p: p.clone(), r: 0, n: 0 }; return true; } return false;
+  }
+  chip(p, r, max, d) { let k = 0; for (const s of this.prep()) if (s.k !== 'deck') knock(s.m, s.Q, p, r, max, (c, z, i) => { if (k++ > 5 || /mark|pool|emis/.test(s.k)) return; const C = s.m.geometry.attributes.color, q = s.k === 'dark' ? 0.12 : 0.6; this.heap.add(c, V((Math.random() - 0.5) * 16, 3 + Math.random() * 12, (Math.random() - 0.5) * 16).addScaledVector(d, 5), Math.min(3, Math.max(0.25, z * 0.4)), [C.getX(i) * q, C.getY(i) * q, C.getZ(i) * q], 0, this, 9); }); }
+  ruin(dt, boom) { // каждый кадр: волна взрывов, обломки, восстановление
+    if (this.hits) this.heap.update(dt); const W = this.wave; if (W) { const r0 = W.r; W.r += 150 * dt; W.n += dt; for (const s of this.prep()) knock(s.m, s.Q, W.p, W.r, 1e9, (c, z, i) => { if (Math.random() < 0.012 && /hull|dark/.test(s.k)) this.heap.add(c, V((Math.random() - 0.5) * 34, 8 + Math.random() * 26, (Math.random() - 0.5) * 34), 0.8 + Math.random() * 2.6, [0.10, 0.095, 0.09], -8, this, 14); }); const S = this.dots.geometry.attributes, sp = S.position; for (let i = 0; i < sp.count; i++) if (Math.hypot(sp.getX(i) - W.p.x, sp.getY(i) - W.p.y, sp.getZ(i) - W.p.z) < W.r) S.sz.setX(i, 0); S.sz.needsUpdate = true; for (const o of this.group.children) if (o !== this.body && o !== this.dots && o !== this.heap.m && o.position.distanceTo(W.p) < W.r) o.visible = false;
+      if (W.n > 0.11 && W.r < 460) { W.n = 0; const a = Math.random() * 6.283, x = W.p.x + Math.cos(a) * W.r, z = W.p.z + Math.sin(a) * W.r; if (this.inside(x, z, 6)) boom(this.world(x, 6, z), 10 + Math.random() * 14); } if (W.r > 640) { this.wave = null; this.dead = BACK; } }
+    if (this.dead && (this.dead = Math.max(0, this.dead - dt)) === 0) this.repair(); else if (this.hits && !this.wave && !this.dead && (this.last += dt) > BACK) this.repair();
+  }
+  repair() { this.dead = 0; this.wave = null; this.hits = 0; for (const s of this.sets || []) mend(s.m, s.Q); if (this.sz0) { this.dots.geometry.attributes.sz.array.set(this.sz0); this.dots.geometry.attributes.sz.needsUpdate = true; } for (const o of this.group.children) if (o !== this.heap.m) o.visible = true; this.heap.drop(); }
+  bump(p) { if (this.dead) return false; // стены: вертикальные ящики [x, z, полуширины, низ, верх]; p - относительно центра планеты
     const q = this.t.copy(p).sub(this.pos).applyQuaternion(this.qi), m = 6; if (Math.abs(q.x) > 260 || Math.abs(q.z) > 620 || q.y > 200 || q.y < -500) return false; let hit = false;
     for (const s of this.solid) { const dx = q.x - s[0], dz = q.z - s[1], px = s[2] + m - Math.abs(dx), pz = s[3] + m - Math.abs(dz); if (px <= 0 || pz <= 0 || q.y < s[4] - 3 || q.y > s[5] + 4) continue; if (px < pz) q.x += Math.sign(dx || 1) * px; else q.z += Math.sign(dz || 1) * pz; hit = true; }
     if (hit) p.copy(this.pos).addScaledVector(this.r, q.x).addScaledVector(this.d, q.y).addScaledVector(this.f, -q.z); return hit;
@@ -233,3 +248,4 @@ export class Base {
     this.group.position.copy(this.pos).add(this.P.pos).sub(cam); this.u.uPx.value = px; this.u.uZ.value = shipZ; this.u.uGo.value = this.go; for (const f of this.anim) f(t); for (const [g, a] of this.arms) g.rotation.y = -a * this.arm; this.hose.position.y = -9 * this.arm; this.hose.visible = this.arm < 0.6;
   }
 }
+export { Kit, box, cyl, beam, lathe, tor, mat, canvas };

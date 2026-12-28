@@ -35,12 +35,21 @@ export class StarMap {
   scale(k) { this.zoom = Math.max(0.45, Math.min(5, this.zoom * k)); }
   toggle(v = !this.on) { this.on = v; $('map').classList.toggle('on', v); $('mb').textContent = v ? 'Close map' : 'Star map'; if (v) this.select(this.sel); }
   select(s) {
-    this.sel = s; const el = $('mp'), at = this.getShip(); el.replaceChildren();
+    this.sel = s; const el = $('mp'), at = this.getShip(); el.replaceChildren(); el.classList.remove('all');
     const add = (t, x, cls) => { const n = document.createElement(t); n.textContent = x; if (cls) n.className = cls; el.append(n); return n; };
+    add('button', 'Missions', 'tab').onclick = () => this.sights(true); add('button', 'All sights', 'tab').onclick = () => this.sights();
     const d = dist(at.distanceTo(s.pos)); add('h1', s.name); add('p', `${s.id === 'sir' ? 'Blue star' : s.id === 'sol' ? 'White star' : CLS[s.cls[0]]}${s.hole ? '' : ', class ' + s.cls}. Distance: ${d.join(' ').replace(/\.$/, '')}.${s.note ? ' ' + s.note : ''}`);
     const go = (b, label, cls) => { add('button', label, cls).onclick = () => { this.toggle(false); this.onGo(b); }; };
-    const own = this.bodies.filter(b => b.sys === s.id && !b.star); el.classList.toggle('many', own.length > 5); go(s, s.hole ? 'Fly to the black hole' : 'Fly to the star', 'go'); for (const b of own) go(b, innerWidth < 700 || own.length > 5 ? b.name : `${b.name}: ${b.note}`);
+    const own = this.bodies.filter(b => b.sys === s.id && !b.star); el.classList.toggle('many', own.length > 5); go(s, s.hole ? 'Fly to the black hole' : 'Fly to the star', 'go'); for (const b of own.filter(b => !b.poi)) go(b, innerWidth < 700 || own.length > 5 ? b.name : `${b.name}: ${b.note}`);
+    const Mi = own.filter(b => b.mission); if (Mi.length) { add('h2', 'Missions'); for (const b of Mi) go(b, innerWidth < 700 || own.length > 5 ? b.name : `${b.name}: ${b.note}`, 'mis'); } const S = own.filter(b => b.poi && !b.mission); if (S.length) { add('h2', 'Sights'); for (const b of S) go(b, innerWidth < 700 || own.length > 5 ? b.name : `${b.name}: ${b.note}`); }
     this.draw();
+  }
+  // Всё, на что стоит посмотреть, одним списком
+  sights(mis) {
+    const el = $('mp'), at = this.getShip(); el.replaceChildren(); el.classList.remove('many'); el.classList.add('all'); const add = (t, x, cls, to = el) => { const n = document.createElement(t); n.textContent = x; if (cls) n.className = cls; to.append(n); return n; };
+    add('button', 'Back to stars', 'tab').onclick = () => this.select(this.sel); add('button', mis ? 'All sights' : 'Missions', 'tab').onclick = () => this.sights(!mis); add('h1', mis ? 'Missions' : 'Sights'); add('p', mis ? 'Pick a mission and the autopilot takes you to the start.' : 'Pick a place and the autopilot takes you there.');
+    if (mis) { for (const b of this.bodies.filter(b => b.mission)) { const e = add('button', b.name, 'mis'); add('small', `${b.host.name}. ${b.more} ${b.record() || 'No record yet'}.`, '', e); e.onclick = () => { this.toggle(false); this.onGo(b); }; } return; }
+    for (const s of STARS) { const L = this.bodies.filter(b => b.poi && !b.mission && b.sys === s.id); if (!L.length) continue; add('h2', s.name); for (const b of L) { const e = add('button', b.name); add('small', `${b.dead ? 'Destroyed. Pick it to bring it back. ' : ''}${b.host && !b.craft ? b.host.name + ': ' + b.note : b.note[0].toUpperCase() + b.note.slice(1)}. ${dist(at.distanceTo(b.pos)).join(' ')}`, '', e); e.onclick = () => { this.toggle(false); this.onGo(b); }; } }
   }
   draw() {
     const c = this.c, k = Math.min(2, devicePixelRatio), W = innerWidth, Hh = innerHeight; c.width = W * k; c.height = Hh * k; const g = c.getContext('2d'); g.scale(k, k);

@@ -1,5 +1,10 @@
 // Рельеф планет. Каждая функция записана дважды: GLSL (рисование) и JS (столкновения).
 // Сверка: __game.checkHeights(). Вход - единичный вектор направления, выход - метры.
+// Центры Гранд-Каньона и Эвереста (км) и оси на восток и на север
+const place = (lat, lon) => { const a = lat * Math.PI / 180, b = lon * Math.PI / 180, S = Math.sin, C = Math.cos; return { c: [160 * C(a) * C(b), 160 * S(a), -160 * C(a) * S(b)], e: [-S(b), 0, -C(b)], n: [-S(a) * C(b), C(a), S(a) * S(b)] }; };
+export const CAN = place(36.1, -112.1), EVE = place(27.988, 86.925); const v3 = a => `vec3(${a.map(x => x.toFixed(7)).join(',')})`;
+export const MARKS = `const vec3 CC=${v3(CAN.c)}, CE=${v3(CAN.e)}, CN=${v3(CAN.n)}, EC=${v3(EVE.c)}, EE=${v3(EVE.e)}, EN=${v3(EVE.n)};
+float canyon(float x, float y){ float s = 1.265*cos(x*1.15)+1.125*cos(x*2.5+1.0); return abs(y-1.1*sin(x*1.15)-0.45*sin(x*2.5+1.0))/sqrt(1.0+s*s); }`;
 export const KIND = { ICE: 0, MOON: 1, EARTH: 2, DESERT: 3, LAVA: 4, SEA: 5, GAS: 6, REAL: 7 };
 
 export const HEIGHT_GLSL = /* glsl */`
@@ -103,13 +108,26 @@ uniform int u3;
 #define GRAD(F,p,g) { vec3 u = normalize(p), a = normalize(cross(u,abs(u.y)<0.9?vec3(0,1,0):vec3(1,0,0))), c = cross(u,a); float f0 = 0.0; g = vec3(0.0); for(int i=0;i<u3;i++){ vec3 e = i==0?vec3(0.0):i==1?a:c; float f = F(p+e*0.12); if(i==0) f0 = f; else g += e*((f-f0)/0.12); } }
 // Земля: настоящие высоты и глубины, мелкие детали дорисовывает шум. Второе число - высота над морем
 float mEarth(vec3 p){ float L = max(mapAt(p),0.0), mm = ss(250.0,1900.0,L); return L*0.55 + (mm > 0.0 ? mm*620.0*ridged((p+0.8*vec3(n3(p/5.0,8u),n3(p/5.0,9u),n3(p/5.0,10u)))/9.0,3) : 0.0); }
+// Гранд-Каньон и Эверест: точная форма поверх карты высот. x - на восток, y - на север от центра, км
+${MARKS}
+float peak(vec2 q, float S, float a){ float t = max(dot(q,vec2(cos(a),sin(a))),max(dot(q,vec2(cos(a+2.05),sin(a+2.05))),dot(q,vec2(cos(a+4.15),sin(a+4.15))))); return S-1500.0*(1.0-exp(-1.15*t))-260.0*t; }
+float eve(vec2 v){ return max(peak(v,5350.0,1.75),max(peak(v-vec2(0.9,-1.25),4960.0,2.4),peak(v-vec2(-0.9,-1.3),4620.0,0.6))); }
+float marks(vec3 p, float h, int lod){
+  vec3 q = p-CC; if(dot(q,q) < 42.0){ float x = dot(q,CE), y = dot(q,CN), w = 1.0-ss(4.2,6.0,length(vec2(x,y))); if(w > 0.0){
+    float D = canyon(x,y)+0.34*n3(p/1.1,41u)+ss(3.6,5.2,abs(x))*1.3; if(lod == 0) D += 0.13*n3(p/0.4,42u)+0.03*n3(p/0.11,43u);
+    float z = clamp((1.15-D)/1.02,0.0,1.0)*6.0, f = z-floor(z), st = (floor(z)+0.2*f+0.8*ss(0.5,0.92,f))/6.0, H = 1330.0+45.0*n3(p/1.6,44u)-1000.0*st; if(lod == 0) H += 5.0*n3(p/0.06,45u)*ss(5.9,5.2,z); h = mix(h,H,w); } }
+  q = p-EC; if(dot(q,q) < 27.0){ vec2 v = vec2(dot(q,EE),dot(q,EN)); float r = length(v), w = 1.0-ss(2.8,5.0,r); if(w > 0.0){
+    v += (vec2(n3(p/0.6,51u),n3(p/0.6,52u))*0.15+(lod == 0 ? vec2(n3(p/0.16,53u),n3(p/0.16,54u))*0.045 : vec2(0.0)))*ss(0.0,0.7,r);
+    float H = eve(v); vec3 g = (EE*(eve(v+vec2(0.12,0.0))-H)+EN*(eve(v+vec2(0.0,0.12))-H))/0.12; H += ss(0.0,0.35,r)*1.15*gullies(p,g,1.25,lod > 0 ? 3 : 6); if(lod == 0) H += 12.0*n3(p/0.07,56u)*ss(0.02,0.4,r); h = mix(h,max(h,H),w); } }
+  return h;
+}
 vec2 hEarth(vec3 p, int lod){
   float e = mapAt(p); e += (0.45*n3(p/1.7,3u) + (lod == 0 ? 0.35*n3(p/0.5,4u)+0.12*n3(p/0.13,5u) : 0.0))*(6.0+0.16*min(abs(e),400.0));
   float L = max(e,0.0), mm = ss(250.0,1900.0,L), h = L*0.55; vec3 w = p + 0.8*vec3(n3(p/5.0,8u), n3(p/5.0,9u), n3(p/5.0,10u));
   if(mm > 0.0) h += mm*620.0*ridged(w/9.0, lod > 0 ? 4 : 9);
   if(L > 15.0){ vec3 g; GRAD(mEarth,p,g) float k = ss(15.0,160.0,L); h += k*max(gullies(p,g,2.3,lod > 0 ? 2 : 6),-0.7*h); if(lod == 0) h += k*ss(120.0,500.0,length(g))*(16.0*n3(p*2.4,31u)+5.0*n3(p*8.0,32u)+1.6*n3(p*29.0,33u)); }
   if(lod == 0){ float la = abs(p.y)/length(p); h += ss(8.0,60.0,L)*(1.0-mm)*(ss(0.20,0.27,la)*ss(0.56,0.49,la)*64.0*dune(p) + 5.0*n3(p*3.0,12u) + 1.5*n3(p*14.0,13u)); }
-  return vec2(max(h,0.0), e/260.0);
+  h = marks(p,h,lod); return vec2(max(h,0.0), e/260.0);
 }
 // Тела Солнечной системы. uReal: масштаб карты, кратеры, неровности, дюны
 float mReal(vec3 p){ return mapAt(p)*uReal.x + uReal.z*(150.0*n3(p/7.0,1u) + 60.0*n3(p/2.4,3u)); }
@@ -229,6 +247,14 @@ const rg = (x, y, z, w, k, oct) => ridged((x + 0.8 * n3(x / w, y / w, z / w, 8))
 const mEarth = (x, y, z, P) => { const L = Math.max(mapAt(P.map, x, y, z), 0), mm = ss(250, 1900, L); return L * 0.55 + (mm > 0 ? mm * 620 * rg(x, y, z, 5, 9, 3) : 0); };
 const mReal = (x, y, z, P) => mapAt(P.map, x, y, z) * P.real[0] + P.real[2] * (150 * n3(x / 7, y / 7, z / 7, 1) + 60 * n3(x / 2.4, y / 2.4, z / 2.4, 3));
 const mSea = (x, y, z) => { const c = n3(x / 36, y / 36, z / 36, 1) + 0.55 * n3(x / 15, y / 15, z / 15, 2) + 0.3 * n3(x / 6, y / 6, z / 6, 3) - 0.12, k = ss(0.15, 0.7, c); return c * 420 + (k > 0 ? 900 * k * rg(x, y, z, 4, 10, 3) : 0); };
+const pk = (x, y, S, a) => { const t = Math.max(x * Math.cos(a) + y * Math.sin(a), x * Math.cos(a + 2.05) + y * Math.sin(a + 2.05), x * Math.cos(a + 4.15) + y * Math.sin(a + 4.15)); return S - 1500 * (1 - Math.exp(-1.15 * t)) - 260 * t; };
+export const canyonY = x => 1.1 * Math.sin(x * 1.15) + 0.45 * Math.sin(x * 2.5 + 1);
+function marks(x, y, z, h) {
+  let M = CAN, a = x - M.c[0], b = y - M.c[1], c = z - M.c[2], d = a * a + b * b + c * c; const n = (k, s) => n3(x / k, y / k, z / k, s);
+  if (d < 42) { const u = a * M.e[0] + b * M.e[1] + c * M.e[2], v = a * M.n[0] + b * M.n[1] + c * M.n[2], w = 1 - ss(4.2, 6, Math.hypot(u, v)); if (w > 0) { const s = 1.265 * Math.cos(u * 1.15) + 1.125 * Math.cos(u * 2.5 + 1), D = Math.abs(v - canyonY(u)) / Math.sqrt(1 + s * s) + 0.34 * n(1.1, 41) + ss(3.6, 5.2, Math.abs(u)) * 1.3 + 0.13 * n(0.4, 42) + 0.03 * n(0.11, 43), q = clamp((1.15 - D) / 1.02, 0, 1) * 6, f = q - Math.floor(q), st = (Math.floor(q) + 0.2 * f + 0.8 * ss(0.5, 0.92, f)) / 6; h += (1330 + 45 * n(1.6, 44) - 1000 * st + 5 * n(0.06, 45) * ss(5.9, 5.2, q) - h) * w; } return h; }
+  M = EVE; a = x - M.c[0]; b = y - M.c[1]; c = z - M.c[2]; d = a * a + b * b + c * c; if (d < 27) { let u = a * M.e[0] + b * M.e[1] + c * M.e[2], v = a * M.n[0] + b * M.n[1] + c * M.n[2]; const r = Math.hypot(u, v), w = 1 - ss(2.8, 5, r); if (w > 0) { const k = ss(0, 0.7, r); u += (n(0.6, 51) * 0.15 + n(0.16, 53) * 0.045) * k; v += (n(0.6, 52) * 0.15 + n(0.16, 54) * 0.045) * k; const E = (u, v) => Math.max(pk(u, v, 5350, 1.75), pk(u - 0.9, v + 1.25, 4960, 2.4), pk(u + 0.9, v + 1.3, 4620, 0.6)), H0 = E(u, v), gx = (E(u + 0.12, v) - H0) / 0.12, gy = (E(u, v + 0.12) - H0) / 0.12, H = H0 + ss(0, 0.35, r) * 1.15 * gullies(x, y, z, [M.e[0] * gx + M.n[0] * gy, M.e[1] * gx + M.n[1] * gy, M.e[2] * gx + M.n[2] * gy], 1.25, 6) + 12 * n(0.07, 56) * ss(0.02, 0.4, r); h += (Math.max(h, H) - h) * w; } }
+  return h;
+}
 const H = [
   (x, y, z) => { const n = (k, s) => n3(x / k, y / k, z / k, s);
     const c = n(42, 1) + 0.5 * n(20, 2) + 0.25 * n(9.7, 3), a = x + 1.5 * n(8, 4), b = y + 1.5 * n(8, 5), d = z + 1.5 * n(8, 6);
@@ -243,7 +269,7 @@ const H = [
     if (mm > 0) h += mm * 620 * rg(x, y, z, 5, 9, 9);
     if (L > 15) { const g = grad(mEarth, x, y, z, P), q = ss(15, 160, L), s = ss(120, 500, Math.hypot(g[0], g[1], g[2])); h += q * Math.max(gullies(x, y, z, g, 2.3, 6), -0.7 * h); h += q * s * (16 * n(1 / 2.4, 31) + 5 * n(1 / 8, 32) + 1.6 * n(1 / 29, 33)); }
     const k = ss(8, 60, L) * (1 - mm), d = ss(0.20, 0.27, la) * ss(0.56, 0.49, la); if (k > 0) h += k * ((d > 0 ? d * 64 * dune(x, y, z) : 0) + 5 * n(1 / 3, 12) + 1.5 * n(1 / 14, 13));
-    return Math.max(h, 0); },
+    return Math.max(marks(x, y, z, h), 0); },
   (x, y, z) => { const n = (k, s) => n3(x / k, y / k, z / k, s), c = n(38, 1) + 0.5 * n(17, 2) + 0.25 * n(8, 3), m = ss(-0.25, 0.2, c), a = x + 1.3 * n(6, 4), b = y + 1.3 * n(6, 5), d = z + 1.3 * n(6, 6);
     const e = c * 1500 + 420 * n3(a / 4.5, b / 4.5, d / 4.5, 8) + 140 * n3(a / 1.7, b / 1.7, d / 1.7, 9) - 1400 * ss(0.16, 0.02, Math.abs(n3(a / 15, b / 15, d / 15, 7))) * ss(-0.15, 0.25, c), q = e / 300, fq = Math.floor(q), fr = q - fq;
     const A = Math.max(e, -600) * 0.6, h = A + ((fq + 0.25 * fr + 0.75 * ss(0.62, 0.92, fr)) * 300 - A) * m; 

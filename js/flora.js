@@ -9,7 +9,7 @@ export const CITY_GLSL = /* glsl */`
 uniform sampler2D tCity; uniform vec4 uHub; // uHub: направление на главную башню и косинус радиуса площади
 float cityDen(vec3 d){ return textureLod(tCity, vec2(atan(-d.z,d.x)*0.15915494+0.5, atan(d.y,length(d.xz))*0.31830989+0.5), 0.0).r; }`;
 const HEAD = /* glsl */`
-uniform vec3 uRel, uPC, uCamP; uniform float uR, uS, uTime, uHasAtm; uniform ivec2 uLo; uniform int uF; uniform vec3 uAmb; uniform sampler2D tS;
+uniform vec4 uKl[32], uBu[20]; uniform int uKn, uBn; uniform vec3 uRel, uPC, uCamP; uniform float uR, uS, uTime, uHasAtm; uniform ivec2 uLo; uniform int uF; uniform vec3 uAmb; uniform sampler2D tS;
 uint lh(ivec3 v){ uint h = uint(v.x)*374761393u + uint(v.y)*668265263u + uint(v.z)*1440662683u; h = (h^(h>>13u))*1274126177u; h ^= h>>16u; h *= 2654435761u; return h^(h>>15u); }
 vec3 r3(uint h){ return vec3(uvec3(h,h>>10u,h>>20u)&1023u)/1023.0; }
 varying vec3 vL, vTr; varying float vSh;
@@ -32,6 +32,7 @@ void main(){
   int id = (gl_InstanceID*605)%${TREES * TREES}; ivec2 ij = ivec2(id%${TREES}, id/${TREES}); vec3 r = r3(lh(ivec3(uLo+ij,uF+11))), q = r3(lh(ivec3(uLo+ij,uF+23)));
   vec2 g = (vec2(ij)+0.1+0.8*r.xy)/${TREES}.0; vec2 hx = hAx(g); if(hx.r < 2.5 || hx.g <= 0.0) GONE
   vec3 d = faceDir(g), base = d*(uR+hx.r)-uPC; vec3 rel = uRel+base; float D = length(rel), fade = smoothstep(uS*3.4,uS*2.5,D)*(uCnt < 1.0 ? 1.0-smoothstep(0.75,1.0,float(gl_InstanceID)/(uCnt*${TREES * TREES}.0)) : 1.0); if(fade <= 0.0) GONE
+  for(int i=0;i<uBn;i++) if(length(rel-uBu[i].xyz) < uBu[i].w) GONE // сожжено выстрелом
   vec3 N = normalize(textureLod(tN,(g*192.0+1.5)/195.0,0.0).xyz); float st = dot(N,d); if(st < 0.90) GONE
   vec3 p = base+uDet, b = pow(abs(d),vec3(4.0)); b /= b.x+b.y+b.z;
   #define NZ(s) (textureLod(tNoise,p.yz/s,0.0)*b.x+textureLod(tNoise,p.zx/s,0.0)*b.y+textureLod(tNoise,p.xy/s,0.0)*b.z)
@@ -85,6 +86,7 @@ void main(){
 #if CITY == 1
   float o = 0.35/${LOTS}.0; if(max(abs(hAt(g+vec2(o,0.0))-hx.r),abs(hAt(g+vec2(0.0,o))-hx.r)) > 9.0) GONE
 #endif
+  for(int i=0;i<uKn;i++) if(int(uKl[i].x) == uLo.x+ij.x && int(uKl[i].y) == uLo.y+ij.y && int(uKl[i].z) == uF) b.y *= uKl[i].w; // разрушенные дома
   vec3 base = d*(uR+hx.r)-uPC, rel = uRel+base; float D = length(rel), fade = smoothstep(uS*3.95,uS*3.2,D)*(uCnt < 1.0 ? 1.0-smoothstep(0.75,1.0,float(gl_InstanceID)/(uCnt*uTot)) : 1.0); if(fade <= 0.0) GONE
   vec3 ax = (faceDir(g+vec2(1.0/${LOTS}.0,0.0))-d)*uR, az = (faceDir(g+vec2(0.0,1.0/${LOTS}.0))-d)*uR; float H = b.y*fade, y0, y1, w; bool sl = vQ.y < (CITY == 2 ? 0.35 : 0.75); // коробка или уступы
   if(sl){ y0 = tier < 0.5 ? 0.0 : tier < 1.5 ? 1.0 : 1.04; y1 = tier < 0.5 ? 1.0 : tier < 1.5 ? 1.04 : CITY == 2 && vQ.z > 0.4 ? 1.22 : 1.045; w = tier < 0.5 ? 1.0 : tier < 1.5 ? 0.5 : 0.025; }
@@ -139,7 +141,7 @@ function adsTexture() {
 
 export class Flora {
   constructor(eng, low) {
-    this.eng = eng; this.low = low; this.pool = {}; this.uPx = { value: 700 }; this.ads = adsTexture(); this.none = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat); this.none.needsUpdate = true;
+    this.eng = eng; this.low = low; this.pool = {}; this.uPx = { value: 700 }; this.ads = adsTexture(); this.kills = []; this.burnt = []; this.uK = { uKl: { value: Array.from({ length: 32 }, () => new THREE.Vector4()) }, uKn: { value: 0 }, uBu: { value: Array.from({ length: 20 }, () => new THREE.Vector4()) }, uBn: { value: 0 } }; this.hurtL = new Map(); this.cache = new Map(); this.none = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat); this.none.needsUpdate = true;
     this.geo = { near: treeGeo(true), far: treeGeo(false), bld: bldGeo(), car: new THREE.BufferGeometry() }; this.geo.car.setAttribute('position', new THREE.BufferAttribute(new Float32Array((low ? 250 : 700) * 3), 3)); eng.flora = this;
   }
   // Плотность застройки: карта всей планеты, одна и та же для видеокарты и для столкновений
@@ -148,11 +150,26 @@ export class Flora {
     const L = Math.round(Math.log2(P.S0 / tile)), u = P.cityU; u.tCity.value = t; if (hub) u.uHub.value.set(hub.x, hub.y, hub.z, Math.cos(720 / P.R)); P.city = { mode, w, h, d, L, NL: LOTS * 2 ** L, hub };
   }
   den(P, d) { const C = P.city, x = (Math.atan2(-d.z, d.x) * 0.15915494 + 0.5) * C.w - 0.5, y = clamp((Math.atan2(d.y, Math.hypot(d.x, d.z)) * 0.31830989 + 0.5) * C.h - 0.5, 0, C.h - 1), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, g = (p, q) => C.d[Math.min(q, C.h - 1) * C.w + ((p % C.w) + C.w) % C.w] / 255; return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; }
-  lot(P, f, X, Y) {
+  lot(P, f, X, Y) { // дом на участке: [полуширина, верх, полуширина, грунт]; запоминаем, считать дорого
+    const key = P.name + f + '_' + X + '_' + Y; let b = this.cache.get(key); if (b === undefined) { b = this.lot0(P, f, X, Y); if (this.cache.size > 4000) this.cache.clear(); if (P.ready !== false) this.cache.set(key, b); } if (b && this.kills.length) { const k = this.kills.find(k => k.P === P && k.f === f && k.X === X && k.Y === Y); if (k) return [b[0], b[3] + (b[1] - b[3]) * k.k, b[2], b[3]]; } return b;
+  }
+  // ---------- Разрушение ----------
+  where(P, p) { const C = P.city, D = p.length(), d = p.clone().divideScalar(D), A = [Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)], f = A[0] >= A[1] && A[0] >= A[2] ? (d.x > 0 ? 0 : 1) : A[1] >= A[2] ? (d.y > 0 ? 2 : 3) : d.z > 0 ? 4 : 5, [u, v] = P.uvOf(f, d), lx = (u + 1) / 2 * C.NL, ly = (v + 1) / 2 * C.NL; return { f, X: Math.floor(lx), Y: Math.floor(ly), a: Math.abs(lx - Math.floor(lx) - 0.5), b: Math.abs(ly - Math.floor(ly) - 0.5), y: D - P.R, d }; }
+  // Мишень: дома и главная башня. p - корабль, combat - взрывы, say(name) - уничтожена башня
+  targets(P, p, combat, say) {
+    if (!P?.city) return []; const o = p.clone().sub(P.pos), up = o.clone().normalize(); if (o.length() - P.R > 9000) return []; let h = null; const q = V(), T = P.tower;
+    return [{ p: V(0, 0, 1e9), r: 1, noaim: true, ray: (a, d, L) => { for (let s = 0; s <= L; s += 7) { q.copy(o).add(a).addScaledVector(d, s); if (T && !(T.k < 0.5)) { const r = V().subVectors(q, T.base), y = r.dot(P.city.hub), w = y < 520 ? 350 : y < 880 ? 330 : 290; if (y > 0 && y < 1760 && Math.abs(r.dot(T.x)) < w && Math.abs(r.dot(T.z)) < w) { h = { T }; return s; } } if (q.lengthSq() > (P.R + 5500) ** 2 || this.den(P, V().copy(q).normalize()) < 0.02) continue; const w = this.where(P, q), b = this.lot(P, w.f, w.X, w.Y); if (b && w.y < b[1] && w.a < b[0] && w.b < b[2]) { h = { ...w, box: b }; return s; } } return null; },
+      hit: c => { if (!h) return; if (h.T) { T.hits = (T.hits || 0) + 1; T.last = this.now || 0; if (T.hits === 80) { T.dead = true; for (let i = 0; i < 7; i++) combat.blast(V().copy(T.base).addScaledVector(P.city.hub, 120 + i * 230).sub(o), 90, null); say?.(); } return; } const key = [P.name, h.f, h.X, h.Y].join('_'), H = h.box[1] - h.box[3], n = (this.hurtL.get(key) || 0) + 1; if (n < 2 + H / 26) { this.hurtL.set(key, n); return; } this.hurtL.delete(key); if (this.kills.length > 31) this.kills.shift(); this.kills.push({ P, f: h.f, X: h.X, Y: h.Y, k: 1, t: 0 }); const r = clamp(H * 0.22, 9, 46), at = c.clone().addScaledVector(up, clamp(h.box[3] + H * 0.3 - h.y, -H, H)); combat.blast(at, r, up); combat.dustUp(at.addScaledVector(up, -H * 0.2), r * 1.5, up, [0.30, 0.28, 0.26]); } }];
+  }
+  burn(P, p) { if (!P.forest) return; if (this.burnt.length > 19) this.burnt.shift(); this.burnt.push({ P, p, t: 0 }); }
+  ruin(dt, P) { this.now = (this.now || 0) + dt; for (const k of this.kills) { k.t += dt; k.k = k.t < 120 ? Math.max(0.05, 1 - (k.t / 1.7) ** 2) : Math.min(1, 0.05 + (k.t - 120) / 2); } this.kills = this.kills.filter(k => k.t < 122); this.burnt = this.burnt.filter(b => (b.t += dt) < 120); let n = 0; for (const k of this.kills) if (k.P === P) this.uK.uKl.value[n++].set(k.X, k.Y, k.f, k.k); this.uK.uKn.value = n; n = 0; for (const b of this.burnt) if (b.P === P) { const v = P.cam, u = this.uK.uBu.value[n++]; u.set(b.p.x - v.x, b.p.y - v.y, b.p.z - v.z, 15); } this.uK.uBn.value = n;
+    const T = P?.tower; if (T && T.hits) { if (this.now - T.last > 120) { T.hits = 0; T.dead = false; } } if (T) { T.k = T.dead ? Math.max(0.03, (T.k ?? 1) - dt / 4) : Math.min(1, (T.k ?? 1) + dt / 3); if (T.uK) T.uK.value = T.k; } }
+  revive(P) { this.kills = this.kills.filter(k => k.P !== P); if (P.tower) { P.tower.hits = 0; P.tower.dead = false; } }
+  lot0(P, f, X, Y) {
     const C = P.city, d = P.dir(f, (X + 0.5) / C.NL * 2 - 1, (Y + 0.5) / C.NL * 2 - 1, V()); if (C.hub && d.dot(C.hub) > P.cityU.uHub.value.w) return null;
     const m = C.mode === 2 ? 6 : 5; if (X % m === 0 || Y % m === 0) return null; const h = hash(X, Y, f, 0), g = hash(X, Y, f + 7, 0), r = [h & 1023, h >>> 10 & 1023, h >>> 20 & 1023].map(v => v / 1023), q = (g & 1023) / 1023, den = this.den(P, d); if (r[0] > (m === 6 ? ss(0.05, 0.35, den) * 0.95 : ss(0.05, 0.45, den) * 0.92)) return null;
     const H = P.height(d); if (H < 2) return null; const o = 0.7 / C.NL; if (m === 5) for (const [a, b] of [[o, 0], [0, o]]) if (Math.abs(P.height(P.dir(f, (X + 0.5) / C.NL * 2 - 1 + a, (Y + 0.5) / C.NL * 2 - 1 + b, V())) - H) > 9) return null;
-    return m === 6 ? [0.26 + 0.19 * r[1], H + 40 + den * den * (110 + 620 * r[2] ** 5), 0.26 + 0.19 * q] : [0.18 + 0.24 * r[1], H + 7 + den * (9 * r[2] + den * (26 * r[2] + 170 * r[2] ** 9)), 0.18 + 0.24 * q];
+    return m === 6 ? [0.26 + 0.19 * r[1], H + 40 + den * den * (110 + 620 * r[2] ** 5), 0.26 + 0.19 * q, H] : [0.18 + 0.24 * r[1], H + 7 + den * (9 * r[2] + den * (26 * r[2] + 170 * r[2] ** 9)), 0.18 + 0.24 * q, H];
   }
   // Какие участки плитки застроены: пустые видеокарта даже не начинает считать
   lots(P, n) { const C = P.city, L = [], tall = new Float32Array(LOTS * LOTS), v = V(), m = C.mode === 2 ? 6 : 5; for (let j = 0; j < LOTS; j++) for (let i = 0; i < LOTS; i++) { const X = n.x * LOTS + i, Y = n.y * LOTS + j; if (X % m === 0 || Y % m === 0) continue; const den = this.den(P, P.dir(n.f, (X + 0.5) / C.NL * 2 - 1, (Y + 0.5) / C.NL * 2 - 1, v)); const h = hash(X, Y, n.f, 0); tall[j * LOTS + i] = den * (0.2 + ((h >>> 20 & 1023) / 1023) ** 4); if ((h & 1023) / 1023 <= (m === 6 ? ss(0.05, 0.35, den) * 0.95 : ss(0.05, 0.45, den) * 0.92) + 0.02) L.push(j * LOTS + i); } return L.sort((a, b) => tall[b] - tall[a]); } // высокие первыми: вдали рисуются только они
@@ -160,12 +177,12 @@ export class Flora {
   bump(P, p, m = 9) {
     const C = P.city; if (!C) return false; const D = p.length(), y = D - P.R; if (y > 6000) return false; const d = p.clone().divideScalar(D), A = [Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)], f = A[0] >= A[1] && A[0] >= A[2] ? (d.x > 0 ? 0 : 1) : A[1] >= A[2] ? (d.y > 0 ? 2 : 3) : d.z > 0 ? 4 : 5, [u, v] = P.uvOf(f, d), lx = (u + 1) / 2 * C.NL, ly = (v + 1) / 2 * C.NL, X = Math.floor(lx), Y = Math.floor(ly);
     const ax = P.dir(f, u + 2 / C.NL, v, V()).sub(d).multiplyScalar(P.R), ay = P.dir(f, u, v + 2 / C.NL, V()).sub(d).multiplyScalar(P.R), Lx = ax.length(), Ly = ay.length(); let box = null;
-    if (C.hub && d.dot(C.hub) > 0.999) { const T = P.tower, r = p.clone().sub(T.base), a = r.dot(T.x), b = r.dot(T.z), h = r.dot(C.hub), w = (h > 880 ? 290 : 350) + m; if (h < 1760 + m && Math.abs(a) < w && Math.abs(b) < w) { const px = w - Math.abs(a), pz = w - Math.abs(b); if (px < pz) p.addScaledVector(T.x, a > 0 ? px : -px); else p.addScaledVector(T.z, b > 0 ? pz : -pz); return true; } }
+    if (C.hub && d.dot(C.hub) > 0.999 && !(P.tower.k < 0.5)) { const T = P.tower, r = p.clone().sub(T.base), a = r.dot(T.x), b = r.dot(T.z), h = r.dot(C.hub), w = (h > 880 ? 290 : 350) + m; if (h < 1760 + m && Math.abs(a) < w && Math.abs(b) < w) { const px = w - Math.abs(a), pz = w - Math.abs(b); if (px < pz) p.addScaledVector(T.x, a > 0 ? px : -px); else p.addScaledVector(T.z, b > 0 ? pz : -pz); return true; } }
     else box = this.lot(P, f, X, Y); if (!box) return false; const a = (lx - X - 0.5) * Lx, b = (ly - Y - 0.5) * Ly, px = box[0] * Lx + m - Math.abs(a), pz = box[2] * Ly + m - Math.abs(b), py = box[1] + m - y; if (px <= 0 || pz <= 0 || py <= 0) return false;
     if (py < px && py < pz) p.addScaledVector(d, py); else if (px < pz) p.addScaledVector(ax, (a > 0 ? px : -px) / Lx); else p.addScaledVector(ay, (b > 0 ? pz : -pz) / Ly); return true;
   }
   mat(type, P) {
-    const e = this.eng, u = { uFl: { value: e.flash }, uTime: e.time, tNoise: { value: e.tex.noise }, tAds: { value: this.ads }, uPx: this.uPx, uCnt: { value: 1 }, uTot: { value: 1 }, uRel: { value: V() }, uDet: { value: V() }, uLo: { value: new THREE.Vector2() }, uF: { value: 0 } }; for (const k of ['tH', 'tN', 'tS', 'uPC', 'uFA', 'uFB', 'uFC', 'uUV', 'uS']) u[k] = { value: null };
+    const e = this.eng, u = { ...this.uK, uFl: { value: e.flash }, uTime: e.time, tNoise: { value: e.tex.noise }, tAds: { value: this.ads }, uPx: this.uPx, uCnt: { value: 1 }, uTot: { value: 1 }, uRel: { value: V() }, uDet: { value: V() }, uLo: { value: new THREE.Vector2() }, uF: { value: 0 } }; for (const k of ['tH', 'tN', 'tS', 'uPC', 'uFA', 'uFB', 'uFC', 'uUV', 'uS']) u[k] = { value: null };
     const defines = { KIND: P.kind }; if (e.flin) defines.FLIN = 1; if (P.cityMode) defines.CITY = P.cityMode; const [vertexShader, fragmentShader] = type === 'bld' ? [BLD_VS, BLD_FS] : type === 'car' ? [CAR_VS, CAR_FS] : [TREE_VS, TREE_FS];
     const m = new THREE.ShaderMaterial({ defines, uniforms: { ...u, ...P.uniforms, ...P.cityU }, vertexShader, fragmentShader, side: THREE.DoubleSide }); if (type === 'car') Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }); return m;
   }
@@ -180,7 +197,7 @@ export class Flora {
   }
   // Зовётся для каждой видимой плитки нужного размера
   tile(P, n, dist) {
-    if (P.forest && n.l === P.treeL && dist < n.S * 3.4 && (n.wood ??= this.near(P, n, 1))) this.put('tree', dist < n.S * (this.low ? 0.4 : 0.9) ? this.geo.near : this.geo.far, P, n, TREES);
+    if (P.forest && n.l === P.treeL && dist < n.S * 3.4 && (n.wood ??= this.near(P, n, 1) && !(P.bare || []).some(b => b.c.distanceTo(n.c) < b.r + n.r))) this.put('tree', dist < n.S * (this.low ? 0.4 : 0.9) ? this.geo.near : this.geo.far, P, n, TREES);
     if (P.city && n.l === P.city.L && dist < n.S * 3.95 && (n.town ??= this.near(P, n, 0))) { this.put('bld', this.geo.bld, P, n, LOTS); if (P.city.mode === 2 && dist < n.S * 3) this.put('car', this.geo.car, P, n, LOTS); }
   }
   near(P, n, land) { for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const d = P.dir(n.f, n.uv.x + n.uv.z * i / 4, n.uv.y + n.uv.z * j / 4, V()); if (land ? P.height(d) > 1 : this.den(P, d) > 0.05) return true; } return false; }
@@ -200,14 +217,14 @@ export function megaCity(flora, P) {
 }
 // Главная башня: экраны RSU на четыре стороны
 function tower(P, hub) {
-  const f = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].reduce((b, q, i) => hub.dot(V(...q)) > hub.dot(V(...b[0])) ? [q, i] : b, [[1, 0, 0], 0])[1], [u, v] = P.uvOf(f, hub), z = P.dir(f, u + 1e-3, v, V()).sub(hub); z.addScaledVector(hub, -z.dot(hub)).normalize(); const x = hub.clone().cross(z).normalize(), base = hub.clone().multiplyScalar(P.R + P.height(hub)); P.tower = { base, x, z };
+  const f = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].reduce((b, q, i) => hub.dot(V(...q)) > hub.dot(V(...b[0])) ? [q, i] : b, [[1, 0, 0], 0])[1], [u, v] = P.uvOf(f, hub), z = P.dir(f, u + 1e-3, v, V()).sub(hub); z.addScaledVector(hub, -z.dot(hub)).normalize(); const x = hub.clone().cross(z).normalize(), base = hub.clone().multiplyScalar(P.R + P.height(hub)); P.tower = { base, x, z, k: 1, uK: { value: 1 } };
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), G = g.createLinearGradient(0, 0, 0, 1024); G.addColorStop(0, '#8e1230'); G.addColorStop(1, '#4c0619'); g.fillStyle = G; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; const font = (t, y, z, w, max = 900) => { g.font = `${w} ${z}px Bahnschrift, "Segoe UI", Arial, sans-serif`; const m = g.measureText(t).width; if (m > max) g.font = `${w} ${Math.floor(z * max / m)}px Bahnschrift, "Segoe UI", Arial, sans-serif`; g.fillText(t, 512, y); };
   font('RSU', 370, 560, 700); g.fillRect(112, 625, 800, 10); font('Rīgas Stradiņa', 730, 130, 600); font('Universitāte', 875, 130, 600); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const pos = [], nor = [], fa = [], quad = (a, b, w, y0, y1, w1, k) => { const X = V(b[0], 0, b[1]), N = V(a[0], 0, a[1]), q = (s, y, r) => N.clone().multiplyScalar(k ? w + 4 : r).addScaledVector(X, s * (k ? w1 : r)).setY(y); const A = [q(-1, y0, w), q(1, y0, w), q(1, y1, w1), q(-1, y1, w1)]; for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...A[i].toArray()); nor.push(N.x, 0, N.z); fa.push(i === 0 || i === 3 ? -1 : 1, k ? (i < 2 ? 0 : 1) : w, k); } };
   for (const [a, b] of [[[1, 0], [0, -1]], [[-1, 0], [0, 1]], [[0, 1], [1, 0]], [[0, -1], [-1, 0]]]) { quad(a, b, 350, -40, 520, 330, 0); quad(a, b, 330, 520, 880, 290, 0); quad(a, b, 290, 880, 1560, 290, 0); quad(a, b, 290, 1560, 1700, 120, 0); quad(a, b, 60, 1700, 1760, 60, 0); quad(a, b, 7, 1760, 2150, 3, 0); quad(a, b, 290, 930, 1510, 280, 1); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('k', new THREE.Float32BufferAttribute(fa, 3));
-  const uB = { value: V() }, m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...P.uniforms, uFl: { value: P.eng.flash }, uTime: P.eng.time, uB, uX: { value: x }, uY: { value: hub }, uZ: { value: z }, tA: { value: t } },
-    vertexShader: `${ATMO} uniform vec3 uB,uX,uY,uZ,uCamP; uniform float uR,uHasAtm; attribute vec3 k; varying vec3 vL,vTr,vN,vRel,vK,vP; varying float vSh; void main(){ vP=position; vK=k; vN=uX*normal.x+uZ*normal.z; vRel=uB+uX*position.x+uY*position.y+uZ*position.z; vSh=1.0; float D=length(vRel); vL=vec3(0.); vTr=vec3(1.); vec3 rd=vRel/D; vec2 s=shell(uCamP,rd,1.0+uH*7.0); float t0=max(s.x,0.0); scatter(uCamP,rd,t0,max(D/uR,t0+1e-6),4,vL,vTr); gl_Position=projectionMatrix*viewMatrix*vec4(vRel,1.); }`,
+  const uB = { value: V() }, m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...P.uniforms, uFl: { value: P.eng.flash }, uTime: P.eng.time, uB, uK: P.tower.uK, uX: { value: x }, uY: { value: hub }, uZ: { value: z }, tA: { value: t } },
+    vertexShader: `${ATMO} uniform vec3 uB,uX,uY,uZ,uCamP; uniform float uR,uHasAtm,uK; attribute vec3 k; varying vec3 vL,vTr,vN,vRel,vK,vP; varying float vSh; void main(){ vP=position; vK=k; vN=uX*normal.x+uZ*normal.z; vRel=uB+uX*position.x+uY*(position.y-2200.0*(1.0-uK))+uZ*position.z; vSh=1.0; float D=length(vRel); vL=vec3(0.); vTr=vec3(1.); vec3 rd=vRel/D; vec2 s=shell(uCamP,rd,1.0+uH*7.0); float t0=max(s.x,0.0); scatter(uCamP,rd,t0,max(D/uR,t0+1e-6),4,vL,vTr); gl_Position=projectionMatrix*viewMatrix*vec4(vRel,1.); }`,
     fragmentShader: `${ATMO} ${LIT} uniform vec3 uY; uniform sampler2D tA; varying vec3 vN,vRel,vK,vP; float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       void main(){ float nt=smoothstep(0.14,-0.05,dot(uY,uSun)), y=vP.y; vec3 c;
         if(vK.z>0.5){ vec2 u=vec2(vK.x*0.5+0.5,vK.y); vec3 a=texture2D(tA,u).rgb; vec2 e=min(u,1.0-u); float sw=smoothstep(0.10,0.0,abs(fract(u.x*0.5+u.y*0.25-uTime*0.09)-0.5)); c=a*(1.15+0.45*nt)*(0.96+0.04*sin(u.y*900.0))+a*sw*0.35+vec3(1.0,0.75,0.8)*smoothstep(0.010,0.004,min(e.x,e.y))*1.5; OUT(c) }

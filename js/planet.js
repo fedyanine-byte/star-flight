@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HEIGHT_GLSL, KIND, heightAt, clamp } from './heights.js';
+import { HEIGHT_GLSL, MARKS, KIND, heightAt, clamp } from './heights.js';
 import { FLAT, detail } from './assets.js';
 import { Sea, PD, CAS, TILE, SLOPE } from './sea.js';
 
@@ -66,7 +66,7 @@ vec2 hAx(vec2 g){ vec2 q=g*${N}.0+1.0, f=fract(q); ivec2 i=ivec2(q), o=ivec2(0,1
 #endif
 float hAt(vec2 g){ return hAx(g).r; }`;
 const VERT = /* glsl */`
-uniform highp sampler2D tH, tS; uniform vec3 uRel, uPC, uDet; uniform float uR, uS, uTime, uSk; uniform int uLay; attribute float skirt;
+uniform highp sampler2D tH, tS; uniform vec3 uRel, uPC, uDet; uniform float uR, uS, uTime, uSk, uK; uniform vec4 uPit; uniform int uLay; attribute float skirt;
 varying vec3 vRel, vUp, vLoc; varying vec2 vG; ${FACE_GLSL} ${SWELL}
 ${HAT.replace('uniform highp sampler2D tH;','')}
 #if KIND == 2 || KIND == 5
@@ -77,7 +77,7 @@ float seaH(vec2 q, float ce){ vec2 u = SM0*q; float k = smoothstep(0.38,0.62,tex
 void main(){
   vec2 g = position.xy; vec3 d0 = faceDir(g);
   float dist = length(uRel + d0*(uR+hAt(g)) - uPC)/uS;
-  float m = clamp((dist-${(1.55 * K).toFixed(2)})/${(0.40 * K).toFixed(2)},0.0,1.0);
+  float m = clamp((dist-1.55*uK)/(0.40*uK),0.0,1.0);
   vec2 q = g*${CELLS}.0; q -= fract(floor(q+0.5)*0.5)*2.0*m; g = q/${CELLS}.0;
   vec3 d = faceDir(g); vec2 hx = hAx(g); float h = hx.r, sk = skirt*uSk;
 #if KIND == 2 || KIND == 5
@@ -90,6 +90,7 @@ void main(){
     vec3 su = surf(D,ns,uTime); h += (sh*mix(0.10,1.0,smoothstep(0.0,170.0,D)) + su.x*smoothstep(26.0,9.0,ce) + su.y)*(1.0-smoothstep(2500.0,5000.0,dw)); }
   if(uLay == 2) h -= sink;
 #endif
+  if(uPit.w > 0.0){ float r = length(uRel+d*(uR+h)-uPC-uPit.xyz)/uPit.w; if(r < 3.0) h += uPit.w*(0.15*exp(-pow((r-1.05)/0.24,2.0))-0.40*max(1.0-r*r,0.0)); } // воронка от взрыва
   h -= sk; vLoc = d*(uR+h) - uPC; vRel = uRel + vLoc; vUp = d; vG = g;
   gl_Position = projectionMatrix*viewMatrix*vec4(vRel,1.0);
 }`;
@@ -100,10 +101,10 @@ vec2 lonlat(vec3 d){ return vec2(atan(-d.z,d.x)*0.15915494+0.5, atan(d.y,length(
 vec3 mapCol(sampler2D t, vec2 u){ float a = fract(u.x+0.5)-0.5; vec2 q = vec2(fwidth(u.x) <= fwidth(a)+1e-6 ? u.x : a, u.y); return textureGrad(t, q, dFdx(q), dFdy(q)).rgb; }`;
 
 const FRAG = /* glsl */`
-uniform highp sampler2D tN, tS; uniform sampler2D tNoise, tRip, tRock, tGrav, tSand, tCol, tNight; uniform vec3 uPC, uDet, uCamP, uTintA, uTintB, uAmb; uniform float uR, uTime, uHasAtm; uniform int uLay; uniform vec4 uFl; uniform vec3 uLot;
+uniform highp sampler2D tN, tS; uniform sampler2D tNoise, tRip, tRock, tGrav, tSand, tCol, tNight; uniform vec3 uPC, uDet, uCamP, uTintA, uTintB, uAmb; uniform float uR, uTime, uHasAtm, uHot; uniform int uLay; uniform vec4 uFl, uShC, uPit, uGls; uniform vec3 uLot; uniform highp sampler2DShadow tShd; uniform mat4 uShd;
 ${'#ifdef CITY\n'}uniform sampler2D tCity; uniform vec4 uHub;
 #endif
-varying vec3 vRel, vUp, vLoc; varying vec2 vG; ${ATMO} ${SWELL} ${MAPCOL}
+varying vec3 vRel, vUp, vLoc; varying vec2 vG; ${ATMO} ${SWELL} ${MAPCOL}${'\n#if KIND == 2\n'}${MARKS}${'\n#endif'}
 vec4 tri(vec3 p, vec3 b, float s){ return texture2D(tNoise,p.yz/s)*b.x + texture2D(tNoise,p.zx/s)*b.y + texture2D(tNoise,p.xy/s)*b.z; }
 vec3 dX, dY;
 // Фактура с трёх сторон: xyz - наклон поверхности, w - яркость (0 - средняя)
@@ -203,6 +204,13 @@ void main(){
     vec3 gr = mix(alb, vec3(dot(alb,vec3(0.3333)))*vec3(1.18,1.03,0.88), 0.5)*(1.12+0.5*(n4.r-0.5)); alb = mix(alb, gr, tal*0.8); wg = max(wg, tal); wr *= 1.0-tal*0.85; ws *= 1.0-tal;
     float crag = smoothstep(0.80,0.60,steep); alb *= 1.0-0.22*crag; }
 #endif
+#if KIND == 2
+  { vec3 mq = up*(uR*0.001)-CC; float md = dot(mq,mq); if(md < 42.0){ float x = dot(mq,CE), y = dot(mq,CN), k = smoothstep(6.0,4.3,length(vec2(x,y))); if(k > 0.0){ // Гранд-Каньон: слои камня по высоте и река на дне
+      float ya = alt+(n2.r-0.5)*40.0, s0 = texture2D(tNoise,vec2(ya/520.0,0.13)).r, s1 = texture2D(tNoise,vec2(ya/130.0,0.61)).g, s2 = texture2D(tNoise,vec2(ya/38.0,0.27)).b; vec3 band = mix(vec3(0.30,0.105,0.055),vec3(0.46,0.27,0.15),smoothstep(0.35,0.62,s0)); band = mix(band,vec3(0.56,0.44,0.31),smoothstep(0.56,0.68,s1)*0.75); band *= 0.72+0.56*s2; band = mix(band,vec3(0.15,0.10,0.09),smoothstep(620.0,430.0,ya)*0.55);
+      float in1 = smoothstep(1345.0,1230.0,alt+(n3.r-0.5)*30.0), cl = smoothstep(0.93,0.72,steep); vec3 top = mix(vec3(0.30,0.20,0.12),vec3(0.10,0.105,0.055),smoothstep(0.42,0.62,n2.g*0.6+n3.r*0.4)); vec3 ca = mix(top,mix(band,vec3(0.40,0.24,0.15),0.35*(1.0-cl)),in1)*(0.75+0.5*n3.g); alb = mix(alb,ca,k); wr = mix(wr,max(cl,0.35*in1),k); wg = mix(wg,(1.0-cl)*0.8,k); ws *= 1.0-k; strata = mix(strata,1.0,k);
+      float rv = smoothstep(338.0,331.0,alt)*smoothstep(0.95,0.985,steep)*k; alb = mix(alb,vec3(0.055,0.085,0.060)*(0.8+0.4*n3.r),rv); spec = mix(spec,0.9,rv); gloss = mix(gloss,220.0,rv); wr *= 1.0-rv; wg *= 1.0-rv; bk *= 1.0-0.85*rv; } }
+    mq = up*(uR*0.001)-EC; md = dot(mq,mq); if(md < 27.0){ float k = smoothstep(5.0,3.4,sqrt(md)), sn = k*smoothstep(2500.0,3300.0,alt+(n2.r-0.5)*700.0)*smoothstep(0.44,0.62,steep+(n3.r-0.5)*0.22+(n2.g-0.5)*0.22); alb = mix(alb,vec3(0.13,0.12,0.12)*(0.6+0.8*n3.g),k*0.8); alb = mix(alb,vec3(0.80,0.85,0.92),sn); wr = mix(wr,1.0-sn,k); wg *= 1.0-k; ws = mix(ws,sn*0.4,k); spec = max(spec,sn*0.05); } }
+#endif
 #ifdef CITY
   if(water < 0.99){ float den = texture2D(tCity,vec2(atan(-up.z,up.x)*0.15915494+0.5,atan(up.y,length(up.xz))*0.31830989+0.5),-8.0).r, m = CITY == 2 ? 6.0 : 5.0, nt = smoothstep(0.14,-0.05,mu); if(den > 0.02){ // улицы: асфальт, разметка, фонари
     vec2 q = uLot.xy+vG*uLot.z, aw = fwidth(q); float cf = smoothstep(0.35,0.12,max(aw.x,aw.y))*smoothstep(0.03,0.14,den)*smoothstep(0.86,0.95,steep); vec2 av = abs(mod(q,m)-0.5), lo = abs(fract(q)-0.5); vec2 on = smoothstep(vec2(0.44)+aw,vec2(0.40)-aw,av); float road = max(on.x,on.y), lane = smoothstep(0.455-max(aw.x,aw.y),0.47,max(lo.x,lo.y));
@@ -218,6 +226,11 @@ void main(){
 #endif
   } }
 #endif
+  if(uPit.w > 0.0){ vec3 q = vRel-uPit.xyz; q -= up*dot(q,up); float L = length(q), r = L/uPit.w; if(r < 5.0){ // воронка: чёрная чаша, вал и лучи копоти
+    vec3 ra = q/max(L,1e-3); float w = (n3.r-0.5)*0.5+(n4.g-0.5)*0.3, ry = texture2D(tNoise,ra.xy*0.31+ra.zx*0.17).r, e = (r-1.05)/0.24; N = normalize(N-ra*(0.8*r*step(r,1.0)-1.25*e*exp(-e*e)));
+    float bl = max(smoothstep(1.55,0.95,r+w)*0.97, smoothstep(4.6,0.9,r+w)*smoothstep(0.40,0.60,ry)*0.85); alb = mix(alb, vec3(0.011,0.010,0.010)*(0.5+n4.r), bl); emis *= 1.0-bl; emis += vec3(1.7,0.34,0.05)*uHot*uHot*smoothstep(1.0,0.1,r+w)*pow(n4.b,2.0); } }
+  if(uGls.w > 0.0){ vec3 q = vRel-uGls.xyz; q -= up*dot(q,up); float r = length(q)/uGls.w, g = smoothstep(1.0,0.86,r+(n2.r-0.5)*0.55+(n3.g-0.5)*0.12); if(g > 0.0){ // песок, сплавленный взрывами в чёрное стекло
+    float ck = pow(1.0-abs(2.0*n3.r-1.0),22.0)+0.6*pow(1.0-abs(2.0*n2.g-1.0),40.0); alb = mix(alb, mix(vec3(0.006,0.008,0.009),vec3(0.05,0.055,0.055),clamp(ck,0.0,1.0)), g); N = normalize(mix(N, normalize(up*0.6+N*0.4+(vec3(n2.r,n2.g,n2.a)-0.5)*0.10), g)); float k1 = 1.0-g; wr *= k1; wg *= k1; ws *= k1; bk *= k1; spec = mix(spec,1.15,g); gloss = mix(gloss,420.0,g); emis += vec3(0.05,0.9,0.75)*clamp(ck,0.0,1.0)*g*0.10*smoothstep(0.55,0.05,r)*(0.7+0.3*sin(uTime*0.9-r*14.0)); } }
   N = normalize(N + bump*bk*(1.0-water));
   float land = 1.0-water;
   if(dist < 6000.0 && land > 0.02){ // настоящая фактура вблизи
@@ -253,8 +266,12 @@ void main(){
   if(uHasAtm < 0.5){ dif = max(lt,0.0); dif = 1.9*dif/(dif+nv+0.12+sl*0.5); dif *= smoothstep(0.0,0.10+sl,lt); }
 #endif
   float day = smoothstep(-0.16,0.30,mu); sh *= 0.65+0.35*ao;
+  if(uShC.w > 0.5){ vec3 q = (uShd*vec4(vRel-uShC.xyz,1.0)).xyz; vec2 e = abs(q.xy-0.5); if(max(e.x,e.y) < 0.498 && q.z < 1.0){ float s = 0.0, t = 1.2/uShC.w; q.z -= 0.0012; s += texture(tShd,q+vec3(t,t,0.0))+texture(tShd,q+vec3(-t,t,0.0))+texture(tShd,q+vec3(t,-t,0.0))+texture(tShd,q+vec3(-t,-t,0.0)); sh *= mix(s*0.25,1.0,smoothstep(0.42,0.498,max(e.x,e.y))); } } // тени построек
   vec3 col = alb*(uSunCol*sunT*dif*sh*0.62);
   col += alb*ao*(amb*day*(0.55+0.45*dot(N,up))*uHasAtm*0.55 + vec3(0.012,0.014,0.022));
+#if KIND == 2
+  { vec3 ml = vec3(0.3509,0.2506,-0.9023); float mo = smoothstep(-0.05,0.25,dot(up,ml))*smoothstep(0.02,-0.20,mu)*(1.0-water*0.7); col += alb*ao*vec3(0.34,0.44,0.68)*mo*(0.62*max(dot(N,ml),0.0)+0.05); } // лунный свет
+#endif
   if(uFl.w > 0.0){ vec3 fl = uFl.xyz-vRel; float d2 = dot(fl,fl); fl /= sqrt(d2); float fa = uFl.w/(1.0+d2/3.0e6); col += vec3(0.62,0.76,1.15)*fa*(alb*(0.35+1.3*max(dot(N,fl),0.0)) + spec*0.7*pow(max(dot(reflect(-V,N),fl),0.0),24.0)); } // вспышка молнии
 #if KIND == 0
   col += snow*vec3(0.05,0.16,0.26)*day*pow(1.0-max(nl,0.0),2.0)*0.30; // голубизна в толще снега
@@ -278,12 +295,14 @@ void main(){
 
 export class TileEngine {
   constructor(renderer, tex, time, max = 320) {
-    this.flin = renderer.extensions.has('OES_texture_float_linear') && !new URLSearchParams(location.search).has('nofl'); this.r = renderer; this.tex = tex; this.time = time; this.max = max; this.K = max < 300 ? 1.45 : 1.6; this.slots = []; this.frame = 0; this.queue = []; this.built = 0;
+    this.flin = renderer.extensions.has('OES_texture_float_linear') && !new URLSearchParams(location.search).has('nofl'); this.r = renderer; this.tex = tex; this.time = time; this.max = max; this.K0 = this.K = max < 300 ? 1.45 : 1.6; this.uK = { value: this.K }; this.full = 0; this.slots = []; this.frame = 0; this.queue = []; this.built = 0;
     this.flash = new THREE.Vector4(); this.sea = new Sea(renderer, time, max < 320); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.quad); this.qc = new THREE.Camera();
     const pos = [], sk = [], idx = [], M = CELLS + 3;
     for (let j = -1; j <= CELLS + 1; j++) for (let i = -1; i <= CELLS + 1; i++) { pos.push(clamp(i, 0, CELLS) / CELLS, clamp(j, 0, CELLS) / CELLS, 0); sk.push(i < 0 || j < 0 || i > CELLS || j > CELLS ? 1 : 0); }
     for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) { const a = j * M + i, b = a + 1, c = a + M, d = c + 1; idx.push(a, b, d, a, d, c); }
     this.geo = new THREE.BufferGeometry(); this.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); this.geo.setAttribute('skirt', new THREE.Float32BufferAttribute(sk, 1)); this.geo.setIndex(idx);
+    // Варианты сетки по четвертям: если готовы не все дочерние плитки, крупная закрывает только недостающие места
+    this.part = [null]; for (let k = 1; k < 16; k++) { if (k === 15) { this.part.push(this.geo); break; } const g = new THREE.BufferGeometry(), id = []; for (const n in this.geo.attributes) g.setAttribute(n, this.geo.attributes[n]); for (let j = 0, o = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++, o += 6) if (k >> ((i > CELLS / 2 ? 1 : 0) + (j > CELLS / 2 ? 2 : 0)) & 1) for (let q = 0; q < 6; q++) id.push(idx[o + q]); g.setIndex(id); this.part.push(g); }
     this.bake = {}; this.v = new THREE.Vector3();
   }
   bakers(kind) {
@@ -314,21 +333,22 @@ export class TileEngine {
         o=vec4(lit*lit*(3.-2.*lit),clamp(1.0-oc/6.0*1.15,0.25,1.0),gr,1.);`)
     };
   }
-  slot() {
+  slot(ahead) { // видимой плитке отдаём и место заготовок за краем экрана
+    const old = this.frame - (ahead ? 1 : 0);
     if (this.slots.length < this.max) {
       const rt = (n, format, type) => new THREE.WebGLRenderTarget(n, n, { format, type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false });
       const s = { H: rt(T, THREE.RGFormat, THREE.FloatType), N: rt(T, THREE.RGBAFormat, THREE.HalfFloatType), S: rt(SH, THREE.RGBAFormat, THREE.UnsignedByteType), mesh: new THREE.Mesh(this.geo), sea: new THREE.Mesh(this.geo), mats: {}, node: null }; s.sea.frustumCulled = false; s.sea.matrixAutoUpdate = false;
       if (!this.flin) s.H.texture.minFilter = s.H.texture.magFilter = THREE.NearestFilter;
       s.mesh.frustumCulled = false; s.mesh.matrixAutoUpdate = false; this.slots.push(s); return s;
     }
-    let best = null; for (const s of this.slots) if (s.node.l > 0 && s.node.used < this.frame - 1 && (!best || s.node.used < best.node.used)) best = s;
+    let best = null; for (const s of this.slots) if (s.node.l > 0 && s.node.used < old && (!best || s.node.used < best.node.used)) best = s;
     if (best) { best.node.slot = null; best.mesh.removeFromParent(); best.sea.removeFromParent(); }
     return best;
   }
   material(kind, cv, t, P) {
     const defines = { KIND: kind, SEAH: this.sea.hs.toFixed(4), SEA0: (TILE[0] / this.sea.N).toFixed(5), SEA1: (TILE[1] / this.sea.N).toFixed(5) }; if (this.flin) defines.FLIN = 1; if (cv) defines.CAVE = cv.pts.length; if (P?.cityMode) defines.CITY = P.cityMode;
     return new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines, vertexShader: VERT, fragmentShader: FRAG,
-      uniforms: { ...t, tNoise: { value: this.tex.noise }, ...this.sea.u, tRip: { value: this.tex.ripple }, tRock: detail.rock, tGrav: detail.grav, tSand: detail.sand, uTime: this.time, uFl: { value: this.flash }, uLay: { value: 0 }, uLot: { value: new THREE.Vector3() }, uRel: { value: new THREE.Vector3() }, uDet: { value: new THREE.Vector3() }, uCavO: { value: new THREE.Vector3() }, uCav: { value: [] }, uPC: {}, uFA: {}, uFB: {}, uFC: {}, uUV: {}, uS: {}, uSk: {} } });
+      uniforms: { ...t, tNoise: { value: this.tex.noise }, ...this.sea.u, tRip: { value: this.tex.ripple }, tRock: detail.rock, tGrav: detail.grav, tSand: detail.sand, uTime: this.time, uK: this.uK, uFl: { value: this.flash }, uLay: { value: 0 }, uLot: { value: new THREE.Vector3() }, uRel: { value: new THREE.Vector3() }, uDet: { value: new THREE.Vector3() }, uCavO: { value: new THREE.Vector3() }, uCav: { value: [] }, uPC: {}, uFA: {}, uFB: {}, uFC: {}, uUV: {}, uS: {}, uSk: {} } });
   }
   // Шейдеры новой планеты собираются заранее, пока корабль летит к звезде
   prewarm(P) {
@@ -338,8 +358,8 @@ export class TileEngine {
     for (const c of P.cave ? [null, P.cave.ends[0]] : [null]) { const m = this.material(P.kind, c, { tH: { value: T0.H.texture }, tN: { value: T0.N.texture }, tS: { value: T0.S.texture } }, P); if (c) m.uniforms.uCav.value = c.pts; Object.assign(m.uniforms, P.uniforms, P.cityU); h.add(new THREE.Mesh(this.geo, m)); }
     r.setRenderTarget(T0.H); r.compile(g, this.qc); r.setRenderTarget(null); r.compile(h, this.qc); r.setRenderTarget(old); this.keep = [...(this.keep || []), g, h];
   }
-  build(P, node) {
-    const s = this.slot(); if (!s) return false;
+  build(P, node, ahead) {
+    const s = this.slot(ahead); if (!s) return false;
     const r = this.r, b = this.bakers(P.kind), u = b.u, old = r.getRenderTarget(), S = P.S0 / 2 ** node.l;
     [u.uFA.value, u.uFB.value, u.uFC.value] = FACES[node.f]; u.uUV.value = node.uv; u.uR.value = P.R; u.uSun.value = P.sun; u.uMax.value = P.hmax; u.uOff.value.fromArray(P.off); u.tMap.value = (P.map || FLAT).t; u.uReal.value.fromArray(P.real || [0, 0, 0, 0]); u.uS0.value = P.s0 || 0; u.uAoR.value = Math.max(40, S / 40);
     // Далёкая планета видна только самыми крупными плитками, и пиксель накрывает много точек рельефа: без усреднённых копий край тени зернистый
@@ -359,10 +379,13 @@ export class TileEngine {
     q.uLay.value = s.wet ? 1 : 0; if (!s.wet) s.sea.removeFromParent(); return true;
   }
   // Очередь: сначала крупные плитки, затем ближние
+  spare() { let n = this.max - this.slots.length; for (const s of this.slots) if (s.node.l > 0 && s.node.used < this.frame - 1) n++; return n; }
   flush(budget) {
-    this.queue.sort((a, b) => a.n.l - b.n.l || a.d - b.d); let k = 0;
-    for (const q of this.queue) { if (k >= budget && q.n.l > 0) break; if (!q.n.slot && this.build(q.P, q.n)) k++; }
-    this.queue.length = 0; this.frame++; return k;
+    this.wait = this.queue.reduce((n, q) => n + (q.b ? 0.5 : 1), 0); this.room = this.spare() > (this.room ? 20 : 45); this.queue.sort((a, b) => (a.b || 0) - (b.b || 0) || a.n.l - b.n.l || a.d - b.d); let k = 0;
+    for (const q of this.queue) { if (k >= (q.b ? 1 : budget) && q.n.l > 0) break; /* заготовки - по одной и только когда видимое готово */ if (q.n.slot) continue; if (this.build(q.P, q.n, q.b)) k++; else { if (!q.b) this.full = 1; if (q.n.l) break; } }
+    // Мест не хватает - рисуем рельеф чуть крупнее, пока всё не поместится; освободилось - возвращаем подробность
+    if (this.full) this.K = Math.max(0.9, this.K * 0.994); else if (this.K < this.K0 && this.spare() > 24) this.K = Math.min(this.K0, this.K * 1.0006);
+    this.uK.value = this.K; this.full = 0; this.queue.length = 0; this.frame++; return k;
   }
 }
 
@@ -373,7 +396,7 @@ export class Planet {
     this.scene = new THREE.Scene(); this.group = new THREE.Group(); this.scene.add(this.group);
     const a = def.atm; this.hmax = def.hmax; this.tv = new THREE.Vector3();
     this.uniforms = { uR: { value: this.R }, uSun: { value: this.sun }, uSunCol: { value: new THREE.Vector3(...def.sunCol) }, uCamP: { value: new THREE.Vector3() }, uHasAtm: { value: a ? 1 : 0 }, uAmb: { value: new THREE.Vector3(...(def.amb || AMB[def.kind])) },
-      uH: { value: a ? a.H : 1 }, uBeta: { value: new THREE.Vector3(...(a ? a.beta : [0, 0, 0])) }, uMie: { value: a ? a.mie : 0 }, uTintA: { value: new THREE.Vector3(...(def.tint?.[0] || [1, 1, 1])) }, uTintB: { value: new THREE.Vector3(...(def.tint?.[1] || [1, 1, 1])) }, tCol: def.color?.u || { value: null }, tNight: def.night?.u || { value: null } };
+      uH: { value: a ? a.H : 1 }, uBeta: { value: new THREE.Vector3(...(a ? a.beta : [0, 0, 0])) }, uMie: { value: a ? a.mie : 0 }, uTintA: { value: new THREE.Vector3(...(def.tint?.[0] || [1, 1, 1])) }, uTintB: { value: new THREE.Vector3(...(def.tint?.[1] || [1, 1, 1])) }, tCol: def.color?.u || { value: null }, tNight: def.night?.u || { value: null }, tShd: { value: null }, uShd: { value: new THREE.Matrix4() }, uShC: { value: new THREE.Vector4() }, uPit: { value: new THREE.Vector4() }, uGls: { value: new THREE.Vector4() }, uHot: { value: 0 } };
     this.cityU = { tCity: { value: null }, uHub: { value: new THREE.Vector4(0, 0, 0, 2) } }; this.treeL = Math.round(Math.log2(this.S0 / 480));
     this.roots = FACES.map((_, f) => this.node(f, 0, 0, 0));
     if (a) {
@@ -415,10 +438,10 @@ export class Planet {
     let lo = h - Math.min(this.hmax, S * 0.7), hi = h + Math.min(this.hmax, S * 0.7); if (S < 7000) { lo = hi = h; for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) { const e = this.height(this.dir(f, uv.x + s * i / 4, uv.y + s * j / 4, this.tv)); if (e < lo) lo = e; if (e > hi) hi = e; } const m = (hi - lo) * 0.18 + S * 0.06; lo -= m; hi += m; }
     const b = c.clone().multiplyScalar(this.R + (lo + hi) / 2); return { f, l, x, y, uv, c: c.clone().multiplyScalar(this.R + h), d: c, b, lo, hi, r: Math.hypot(S * 0.74, (hi - lo) / 2), S, slot: null, kids: null, used: 0 };
   }
-  hidden(n) {
+  hidden(n, wide = 0) { // wide - с запасом за краем экрана, чтобы на повороте рельеф был уже готов
     const D = this.cam.length(), cosA = clamp(this.cam.dot(n.d) / D, -1, 1);
     if (Math.acos(cosA) > Math.acos(Math.min(1, (this.R - 200) / D)) + Math.acos((this.R - 200) / (this.R + this.hmax)) + n.S * 0.74 / this.R) return true;
-    this.sp.center.subVectors(n.b, this.cam); this.sp.radius = n.r; return !this.fr.intersectsSphere(this.sp);
+    this.sp.center.subVectors(n.b, this.cam); this.sp.radius = n.r + wide * this.sp.center.length(); return !this.fr.intersectsSphere(this.sp);
   }
   // camP - камера относительно центра планеты, метры (float64)
   update(camP, camera) { if (this.atm) { const h = Math.min(1, Math.max(0, (camP.length() / this.R - 1.03) / 0.5)), k = 1 - 0.58 * h * h * (3 - 2 * h), a = this.atm; this.uniforms.uBeta.value.set(...a.beta).multiplyScalar(k); this.uniforms.uMie.value = a.mie * k; } // из космоса дымка тоньше, чтобы была видна поверхность
@@ -428,17 +451,23 @@ export class Planet {
     this.extra?.update(this.cam); for (const m of this.group.children) m.visible = false; this.nodes = 0;
     for (const r of this.roots) { if (!r.slot) this.eng.queue.push({ P: this, n: r, d: 0 }); else this.visit(r); }
   }
+  ahead(n) { // за краем экрана: ничего не рисуем, только готовим и не отдаём место другим
+    if (this.hidden(n, 0.42)) return; n.used = this.eng.frame - 0.5; const near = this.cam.distanceTo(this.tv.copy(n.d).multiplyScalar(clamp(this.cam.dot(n.d), this.R + n.lo, this.R + n.hi)));
+    if (n.l >= this.maxL || Math.max(0, near - n.S * 0.74) >= this.eng.K * n.S) return; n.kids ||= [0, 1, 2, 3].map(k => this.node(n.f, n.l + 1, n.x * 2 + (k & 1), n.y * 2 + (k >> 1)));
+    for (const k of n.kids) if (k.slot) this.ahead(k); else if (!this.hidden(k, 0.42)) this.eng.queue.push({ P: this, n: k, d: this.cam.distanceTo(k.c), b: 1 });
+  }
   visit(n) {
-    if (this.hidden(n)) return; n.used = this.eng.frame; // невидимые плитки не держат видеопамять
+    if (this.hidden(n)) { if (this.eng.room && n.slot) this.ahead(n); return; } n.used = this.eng.frame; let mask = 15; // невидимые плитки не держат видеопамять
     // Расстояние до ближайшей по высоте части плитки: стена рядом с кораблём дробится, даже если середина плитки далеко внизу
     const near = this.cam.distanceTo(this.tv.copy(n.d).multiplyScalar(clamp(this.cam.dot(n.d), this.R + n.lo, this.R + n.hi))), dist = Math.max(0, near - n.S * 0.74); if (n.slot && (this.forest || this.city) && this.eng.flora) this.eng.flora.tile(this, n, dist);
     if (n.l < this.maxL && dist < this.eng.K * n.S) {
       if (!n.kids) n.kids = [0, 1, 2, 3].map(k => this.node(n.f, n.l + 1, n.x * 2 + (k & 1), n.y * 2 + (k >> 1)));
-      let ok = true;
-      for (const k of n.kids) if (!k.slot && !this.hidden(k)) { ok = false; this.eng.queue.push({ P: this, n: k, d: this.cam.distanceTo(k.c) }); }
-      if (ok) { for (const k of n.kids) this.visit(k); return; }
-    } else if (n.kids && !n.kids.some(k => k.slot || k.kids)) n.kids = null;
-    n.slot.mesh.visible = true; n.slot.mesh.material.uniforms.uRel.value.subVectors(n.c, this.cam); n.slot.mesh.renderOrder = -1 / (1 + dist * 1e-3); /* ближние первыми: закрытые склоны не считаются */ n.slot.mesh.material.uniformsNeedUpdate = true; this.nodes++;
+      let miss = 0;
+      n.kids.forEach((k, i) => { if (k.slot) return; if (!this.hidden(k)) { miss |= 1 << i; this.eng.queue.push({ P: this, n: k, d: this.cam.distanceTo(k.c) }); } else if (this.eng.room && !this.hidden(k, 0.42)) this.eng.queue.push({ P: this, n: k, d: this.cam.distanceTo(k.c), b: 1 }); });
+      if (!miss || n.split && miss !== 15) { n.split = true; for (const k of n.kids) if (k.slot) this.visit(k); if (!miss) return; mask = miss; } else n.split = false;
+      for (const k of n.kids) if (k.slot) k.used = this.eng.frame; // готовые ждут остальных: иначе их место отдавалось соседям и всё строилось заново по кругу
+    } else { n.split = false; if (n.kids && !n.kids.some(k => k.slot || k.kids)) n.kids = null; }
+    n.slot.mesh.geometry = n.slot.sea.geometry = this.eng.part[mask]; n.slot.part = mask; n.slot.mesh.visible = true; n.slot.mesh.material.uniforms.uRel.value.subVectors(n.c, this.cam); n.slot.mesh.renderOrder = -1 / (1 + dist * 1e-3); /* ближние первыми: закрытые склоны не считаются */ n.slot.mesh.material.uniformsNeedUpdate = true; this.nodes++;
     if (n.slot.wet) { const s = n.slot; s.sea.visible = true; s.sea.renderOrder = s.mesh.renderOrder * (s.wet === 2 ? 1.0001 : 0.9999); s.sea.material.uniformsNeedUpdate = true; }
   }
 }
