@@ -93,19 +93,21 @@ float dune(vec3 p){
 }
 // Промоины и гребни: борозды вдоль склона. Каждый следующий масштаб идёт по уклону уже изрезанного склона, поэтому они ветвятся.
 // p - км, g - уклон (м на км) в касательной плоскости, cell - размер крупнейших отрогов, км
+// gCr - насколько резко переламывается склон (хребет или дно долины): там направление разворачивается на пятачке, и узор свернулся бы в отвесные зубья
+float gCr = 0.0;
 float gullies(vec3 p, vec3 g, float cell, int oct){
-  vec3 up = normalize(p); float h = 0.0;
+  vec3 up = normalize(p); float h = 0.0, kf = gCr/(length(g)+150.0); kf = 1.0/(1.0+1.2*kf*kf);
   for(int i=0;i<oct;i++){
-    float L = max(length(g),1.0), W = 0.05; vec3 side = cross(up,g)/L, q = p/cell+float(i)*3.7, b = floor(q-0.5); vec2 a = vec2(0.0);
+    float L = max(length(g),1.0), W = 0.2; vec3 side = cross(up,g)/L, q = p/cell+float(i)*3.7, b = floor(q-0.5); vec2 a = vec2(0.0);
     for(int k=0;k<8;k++){ ivec3 o = ivec3(k&1,(k>>1)&1,k>>2); vec3 d = q-(b+vec3(o))-(0.3+0.4*hash3(ivec3(b)+o,uint(70+i))); float w = max(0.0,1.0-dot(d,d)*1.5), f = dot(d,side)*10.0; w *= w; a += w*vec2(cos(f),sin(f)); W += w; }
-    a /= W; float m = length(a), t = m > 1e-4 ? atan(a.y,a.x) : 0.0, e = abs(t), A = 0.115*cell*min(L,1300.0)*ss(40.0,260.0,L);
-    h += A*(m*(1.0-0.63662*e)-0.25); g -= side*(A*6.3662/cell*m*clamp(t*3.0,-1.0,1.0)*clamp((3.14159-e)*3.0,0.0,1.0)); cell *= 0.47;
+    a /= W; float m = length(a), t = m > 1e-4 ? atan(a.y,a.x) : 0.0, e = abs(t), A = kf*0.115*cell*min(L,1300.0)*ss(40.0,260.0,L)/(1.0+max(L-1300.0,0.0)/700.0); kf *= 0.94;
+    h += A*(m*(1.0-0.63662*e)-0.25); g -= side*(0.5*A*6.3662/cell*m*clamp(t*3.0,-1.0,1.0)*clamp((3.14159-e)*3.0,0.0,1.0)); cell *= 0.47;
   }
   return h;
 }
 // Число шагов приходит снаружи (u3 = 3): так видеодрайвер не разворачивает цикл и шейдер собирается быстро
 uniform int u3;
-#define GRAD(F,p,g) { vec3 u = normalize(p), a = normalize(cross(u,abs(u.y)<0.9?vec3(0,1,0):vec3(1,0,0))), c = cross(u,a); float f0 = 0.0; g = vec3(0.0); for(int i=0;i<u3;i++){ vec3 e = i==0?vec3(0.0):i==1?a:c; float f = F(p+e*0.12); if(i==0) f0 = f; else g += e*((f-f0)/0.12); } }
+#define GRAD(F,p,g) { vec3 u = normalize(p), a = normalize(cross(u,abs(u.y)<0.9?vec3(0,1,0):vec3(1,0,0))), c = cross(u,a); float f0 = 0.0; vec2 cv = vec2(0.0); g = vec3(0.0); for(int i=0;i<u3+2;i++){ vec3 e = i==0?vec3(0.0):i==1?a:i==2?c:i==3?-a:-c; float f = F(p+e*0.12); if(i==0) f0 = f; else { g += e*((f-f0)/0.24); cv += ((i&1)==1?vec2(1,0):vec2(0,1))*((f-f0)/0.12); } } gCr = length(cv); }
 // Земля: настоящие высоты и глубины, мелкие детали дорисовывает шум. Второе число - высота над морем
 float mEarth(vec3 p){ float L = max(mapAt(p),0.0), mm = ss(250.0,1900.0,L); return L*0.55 + (mm > 0.0 ? mm*620.0*ridged((p+0.8*vec3(n3(p/5.0,8u),n3(p/5.0,9u),n3(p/5.0,10u)))/9.0,3) : 0.0); }
 // Гранд-Каньон и Эверест: точная форма поверх карты высот. x - на восток, y - на север от центра, км
@@ -118,7 +120,7 @@ float marks(vec3 p, float h, int lod){
     float z = clamp((1.15-D)/1.02,0.0,1.0)*6.0, f = z-floor(z), st = (floor(z)+0.2*f+0.8*ss(0.5,0.92,f))/6.0, H = 1330.0+45.0*n3(p/1.6,44u)-1000.0*st; if(lod == 0) H += 5.0*n3(p/0.06,45u)*ss(5.9,5.2,z); h = mix(h,H,w); } }
   q = p-EC; if(dot(q,q) < 27.0){ vec2 v = vec2(dot(q,EE),dot(q,EN)); float r = length(v), w = 1.0-ss(2.8,5.0,r); if(w > 0.0){
     v += (vec2(n3(p/0.6,51u),n3(p/0.6,52u))*0.15+(lod == 0 ? vec2(n3(p/0.16,53u),n3(p/0.16,54u))*0.045 : vec2(0.0)))*ss(0.0,0.7,r);
-    float H = eve(v); vec3 g = (EE*(eve(v+vec2(0.12,0.0))-H)+EN*(eve(v+vec2(0.0,0.12))-H))/0.12; H += ss(0.0,0.35,r)*1.15*gullies(p,g,1.25,lod > 0 ? 3 : 6); if(lod == 0) H += 12.0*n3(p/0.07,56u)*ss(0.02,0.4,r); h = mix(h,max(h,H),w); } }
+    float H = eve(v), x1 = eve(v+vec2(0.12,0.0)), x0 = eve(v-vec2(0.12,0.0)), y1 = eve(v+vec2(0.0,0.12)), y0 = eve(v-vec2(0.0,0.12)); vec3 g = (EE*(x1-x0)+EN*(y1-y0))/0.24; gCr = length(vec2(x1+x0-2.0*H,y1+y0-2.0*H))/0.12; H += ss(0.0,0.35,r)*1.15*gullies(p,g,1.25,lod > 0 ? 3 : 6); if(lod == 0) H += 12.0*n3(p/0.07,56u)*ss(0.02,0.4,r); h = mix(h,max(h,H),w); } }
   return h;
 }
 vec2 hEarth(vec3 p, int lod){
@@ -171,6 +173,7 @@ vec2 hLava(vec3 p, int lod){
 // Архипелаги с каменными столбами
 float mSea(vec3 p){ float c = n3(p/36.0,1u) + 0.55*n3(p/15.0,2u) + 0.3*n3(p/6.0,3u) - 0.12; return c*420.0 + 900.0*ss(0.15,0.7,c)*ridged((p+0.8*vec3(n3(p/4.0,8u),n3(p/4.0,9u),n3(p/4.0,10u)))/10.0,3); }
 vec2 hSea(vec3 p, int lod){
+  if(uReal.x < 0.0) return vec2(0.0,-0.8+0.25*n3(p/24.0,1u)); // мир без суши
   if(uReal.x > 0.0){ float c = n3(p/36.0,1u)+0.55*n3(p/15.0,2u)+0.3*n3(p/6.0,3u)+0.20, h = c < 0.0 ? c*420.0 : 46.0*ss(0.0,0.16,c)+30.0*c; return vec2(max(h,0.0),h/420.0); } // планета-город: ровные острова и заливы
   float c = n3(p/36.0,1u) + 0.55*n3(p/15.0,2u) + 0.3*n3(p/6.0,3u) - 0.12;
   vec3 w = p + 0.8*vec3(n3(p/4.0,8u), n3(p/4.0,9u), n3(p/4.0,10u));
@@ -227,21 +230,21 @@ function ridged(x, y, z, oct) {
   for (let i = 0; i < oct; i++) { let n = 1 - Math.min(1, Math.abs(n3(x, y, z, 20 + i)) * 1.25); n *= n * w; w = Math.min(1, n * 2); s += n * a; a *= 0.47; x = x * 2.03 + 3.1; y = y * 2.03 + 1.7; z = z * 2.03 + 5.3; }
   return s;
 }
-const G3 = [0, 0, 0];
+const G3 = [0, 0, 0, 0];
 function gullies(x, y, z, g, cell, oct) {
-  const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r; let [gx, gy, gz] = g, h = 0;
+  const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r; let [gx, gy, gz] = g, h = 0, kf = g[3] / (Math.hypot(gx, gy, gz) + 150); kf = 1 / (1 + 1.2 * kf * kf);
   for (let i = 0; i < oct; i++, cell *= 0.47) {
-    const L = Math.max(Math.hypot(gx, gy, gz), 1), sx = (uy * gz - uz * gy) / L, sy = (uz * gx - ux * gz) / L, sz = (ux * gy - uy * gx) / L, qx = x / cell + i * 3.7, qy = y / cell + i * 3.7, qz = z / cell + i * 3.7, bx = Math.floor(qx - .5), by = Math.floor(qy - .5), bz = Math.floor(qz - .5); let W = 0.05, a = 0, b = 0;
+    const L = Math.max(Math.hypot(gx, gy, gz), 1), sx = (uy * gz - uz * gy) / L, sy = (uz * gx - ux * gz) / L, sz = (ux * gy - uy * gx) / L, qx = x / cell + i * 3.7, qy = y / cell + i * 3.7, qz = z / cell + i * 3.7, bx = Math.floor(qx - .5), by = Math.floor(qy - .5), bz = Math.floor(qz - .5); let W = 0.2, a = 0, b = 0;
     for (let k = 0; k < 8; k++) { const I = bx + (k & 1), J = by + ((k >> 1) & 1), K = bz + (k >> 2), e = hash(I, J, K, 70 + i), dx = qx - I - .3 - .4 * (e & 1023) / 1023, dy = qy - J - .3 - .4 * ((e >>> 10) & 1023) / 1023, dz = qz - K - .3 - .4 * ((e >>> 20) & 1023) / 1023; let w = 1 - (dx * dx + dy * dy + dz * dz) * 1.5; if (w <= 0) continue; w *= w; const f = (dx * sx + dy * sy + dz * sz) * 10; a += w * Math.cos(f); b += w * Math.sin(f); W += w; }
-    a /= W; b /= W; const m = Math.hypot(a, b), t = m > 1e-4 ? Math.atan2(b, a) : 0, e = Math.abs(t), A = 0.115 * cell * Math.min(L, 1300) * ss(40, 260, L);
-    h += A * (m * (1 - 0.63662 * e) - 0.25); const d = A * 6.3662 / cell * m * clamp(t * 3, -1, 1) * clamp((3.14159 - e) * 3, 0, 1); gx -= sx * d; gy -= sy * d; gz -= sz * d;
+    a /= W; b /= W; const m = Math.hypot(a, b), t = m > 1e-4 ? Math.atan2(b, a) : 0, e = Math.abs(t), A = kf * 0.115 * cell * Math.min(L, 1300) * ss(40, 260, L) / (1 + Math.max(L - 1300, 0) / 700); kf *= 0.94;
+    h += A * (m * (1 - 0.63662 * e) - 0.25); const d = 0.5 * A * 6.3662 / cell * m * clamp(t * 3, -1, 1) * clamp((3.14159 - e) * 3, 0, 1); gx -= sx * d; gy -= sy * d; gz -= sz * d;
   }
   return h;
 }
 function grad(F, x, y, z, P) { // уклон крупных форм в касательной плоскости, м на км
   const r = Math.hypot(x, y, z), ux = x / r, uy = y / r, uz = z / r; let ax, ay, az; if (Math.abs(uy) < 0.9) { ax = -uz; ay = 0; az = ux; } else { ax = 0; ay = uz; az = -uy; } const l = Math.hypot(ax, ay, az); ax /= l; ay /= l; az /= l;
-  const cx = uy * az - uz * ay, cy = uz * ax - ux * az, cz = ux * ay - uy * ax, f = F(x, y, z, P), A = (F(x + ax * .12, y + ay * .12, z + az * .12, P) - f) / .12, C = (F(x + cx * .12, y + cy * .12, z + cz * .12, P) - f) / .12;
-  G3[0] = ax * A + cx * C; G3[1] = ay * A + cy * C; G3[2] = az * A + cz * C; return G3;
+  const cx = uy * az - uz * ay, cy = uz * ax - ux * az, cz = ux * ay - uy * ax, f = F(x, y, z, P), A1 = F(x + ax * .12, y + ay * .12, z + az * .12, P), A0 = F(x - ax * .12, y - ay * .12, z - az * .12, P), C1 = F(x + cx * .12, y + cy * .12, z + cz * .12, P), C0 = F(x - cx * .12, y - cy * .12, z - cz * .12, P), A = (A1 - A0) / .24, C = (C1 - C0) / .24;
+  G3[0] = ax * A + cx * C; G3[1] = ay * A + cy * C; G3[2] = az * A + cz * C; G3[3] = Math.hypot(A1 + A0 - 2 * f, C1 + C0 - 2 * f) / .12; return G3;
 }
 const rg = (x, y, z, w, k, oct) => ridged((x + 0.8 * n3(x / w, y / w, z / w, 8)) / k, (y + 0.8 * n3(x / w, y / w, z / w, 9)) / k, (z + 0.8 * n3(x / w, y / w, z / w, 10)) / k, oct);
 const mEarth = (x, y, z, P) => { const L = Math.max(mapAt(P.map, x, y, z), 0), mm = ss(250, 1900, L); return L * 0.55 + (mm > 0 ? mm * 620 * rg(x, y, z, 5, 9, 3) : 0); };
@@ -252,7 +255,7 @@ export const canyonY = x => 1.1 * Math.sin(x * 1.15) + 0.45 * Math.sin(x * 2.5 +
 function marks(x, y, z, h) {
   let M = CAN, a = x - M.c[0], b = y - M.c[1], c = z - M.c[2], d = a * a + b * b + c * c; const n = (k, s) => n3(x / k, y / k, z / k, s);
   if (d < 42) { const u = a * M.e[0] + b * M.e[1] + c * M.e[2], v = a * M.n[0] + b * M.n[1] + c * M.n[2], w = 1 - ss(4.2, 6, Math.hypot(u, v)); if (w > 0) { const s = 1.265 * Math.cos(u * 1.15) + 1.125 * Math.cos(u * 2.5 + 1), D = Math.abs(v - canyonY(u)) / Math.sqrt(1 + s * s) + 0.34 * n(1.1, 41) + ss(3.6, 5.2, Math.abs(u)) * 1.3 + 0.13 * n(0.4, 42) + 0.03 * n(0.11, 43), q = clamp((1.15 - D) / 1.02, 0, 1) * 6, f = q - Math.floor(q), st = (Math.floor(q) + 0.2 * f + 0.8 * ss(0.5, 0.92, f)) / 6; h += (1330 + 45 * n(1.6, 44) - 1000 * st + 5 * n(0.06, 45) * ss(5.9, 5.2, q) - h) * w; } return h; }
-  M = EVE; a = x - M.c[0]; b = y - M.c[1]; c = z - M.c[2]; d = a * a + b * b + c * c; if (d < 27) { let u = a * M.e[0] + b * M.e[1] + c * M.e[2], v = a * M.n[0] + b * M.n[1] + c * M.n[2]; const r = Math.hypot(u, v), w = 1 - ss(2.8, 5, r); if (w > 0) { const k = ss(0, 0.7, r); u += (n(0.6, 51) * 0.15 + n(0.16, 53) * 0.045) * k; v += (n(0.6, 52) * 0.15 + n(0.16, 54) * 0.045) * k; const E = (u, v) => Math.max(pk(u, v, 5350, 1.75), pk(u - 0.9, v + 1.25, 4960, 2.4), pk(u + 0.9, v + 1.3, 4620, 0.6)), H0 = E(u, v), gx = (E(u + 0.12, v) - H0) / 0.12, gy = (E(u, v + 0.12) - H0) / 0.12, H = H0 + ss(0, 0.35, r) * 1.15 * gullies(x, y, z, [M.e[0] * gx + M.n[0] * gy, M.e[1] * gx + M.n[1] * gy, M.e[2] * gx + M.n[2] * gy], 1.25, 6) + 12 * n(0.07, 56) * ss(0.02, 0.4, r); h += (Math.max(h, H) - h) * w; } }
+  M = EVE; a = x - M.c[0]; b = y - M.c[1]; c = z - M.c[2]; d = a * a + b * b + c * c; if (d < 27) { let u = a * M.e[0] + b * M.e[1] + c * M.e[2], v = a * M.n[0] + b * M.n[1] + c * M.n[2]; const r = Math.hypot(u, v), w = 1 - ss(2.8, 5, r); if (w > 0) { const k = ss(0, 0.7, r); u += (n(0.6, 51) * 0.15 + n(0.16, 53) * 0.045) * k; v += (n(0.6, 52) * 0.15 + n(0.16, 54) * 0.045) * k; const E = (u, v) => Math.max(pk(u, v, 5350, 1.75), pk(u - 0.9, v + 1.25, 4960, 2.4), pk(u + 0.9, v + 1.3, 4620, 0.6)), H0 = E(u, v), x1 = E(u + 0.12, v), x0 = E(u - 0.12, v), y1 = E(u, v + 0.12), y0 = E(u, v - 0.12), gx = (x1 - x0) / 0.24, gy = (y1 - y0) / 0.24, H = H0 + ss(0, 0.35, r) * 1.15 * gullies(x, y, z, [M.e[0] * gx + M.n[0] * gy, M.e[1] * gx + M.n[1] * gy, M.e[2] * gx + M.n[2] * gy, Math.hypot(x1 + x0 - 2 * H0, y1 + y0 - 2 * H0) / 0.12], 1.25, 6) + 12 * n(0.07, 56) * ss(0.02, 0.4, r); h += (Math.max(h, H) - h) * w; } }
   return h;
 }
 const H = [
@@ -280,7 +283,7 @@ const H = [
     hot = Math.max(hot, ss(12, -12, h + 180)); h = Math.max(h, -180); const k = ss(0.024, 0.006, Math.abs(n3(a / 5, b / 5, d / 5, 8))) * (1 - m * 0.8); h -= 25 * k * (1 - hot); hot = Math.max(hot, k);
     return h + (1 - hot) * (7 * n(1 / 5, 13) + 1.6 * n(1 / 21, 14)); },
   (x, y, z, P) => { const n = (k, s) => n3(x / k, y / k, z / k, s), c = n(36, 1) + 0.55 * n(15, 2) + 0.3 * n(6, 3) - 0.12;
-    if (P?.real) { const t = c + 0.32; return Math.max(0, t < 0 ? 0 : 46 * ss(0, 0.16, t) + 30 * t); }
+    if (P?.real?.[0] < 0) return 0; if (P?.real) { const t = c + 0.32; return Math.max(0, t < 0 ? 0 : 46 * ss(0, 0.16, t) + 30 * t); }
     let h = c * 420 + 900 * ss(0.15, 0.7, c) * rg(x, y, z, 4, 10, 9), sp = 0; const j = 0.16 * n(0.55, 16);
     cells(x / 5.2 + 3.5, y / 5.2 + 3.5, z / 5.2 + 3.5, 61, (D, r, g, t) => { if (g > 0.4) sp = Math.max(sp, ss(1, 0.60, D / (0.10 + 0.12 * r) + j) * (400 + 1500 * t)); });
     if (h > 10) h += ss(10, 130, h) * Math.max(gullies(x, y, z, grad(mSea, x, y, z), 1.8, 6), -0.7 * h);

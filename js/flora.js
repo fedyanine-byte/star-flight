@@ -27,7 +27,7 @@ const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\
 
 // ---------- Деревья ----------
 const TREE_VS = /* glsl */`${ATMO} ${FACE_GLSL} ${HAT} ${MAPCOL.replace(/vec3 mapCol[\s\S]*/, '')} ${CITY_GLSL} ${HEAD}
-uniform highp sampler2D tN; uniform sampler2D tNoise, tCol; uniform vec3 uTintA, uDet; uniform float uCnt; attribute vec2 k; varying vec3 vN, vC, vUp, vRel, vQ; varying float vAo; // k: порода и часть (0 ствол, 1 крона)
+uniform highp sampler2D tN; uniform sampler2D tNoise, tCol; uniform vec3 uTintA, uDet; uniform float uCnt; attribute vec2 k; varying vec3 vN, vC, vUp, vRel, vQ; varying float vAo, vGl; // k: порода и часть (0 ствол, 1 крона)
 void main(){
   int id = (gl_InstanceID*605)%${TREES * TREES}; ivec2 ij = ivec2(id%${TREES}, id/${TREES}); vec3 r = r3(lh(ivec3(uLo+ij,uF+11))), q = r3(lh(ivec3(uLo+ij,uF+23)));
   vec2 g = (vec2(ij)+0.1+0.8*r.xy)/${TREES}.0; vec2 hx = hAx(g); if(hx.r < 2.5 || hx.g <= 0.0) GONE
@@ -44,26 +44,38 @@ void main(){
 #else
   veg = 0.72*smoothstep(1700.0,900.0,hx.r); cone = step(0.55,q.x); leaf = uTintA*vec3(0.85);
 #endif
+  float rgn = NZ(4096.0).a*0.6+NZ(1024.0).b*0.4, big = 1.0, palm = 0.0; // у каждого края свой лес
+#if KIND == 2
+  palm = (1.0-step(0.5,cone))*step(la,0.36)*step(fract(q.y*13.7),smoothstep(0.35,0.60,rgn)*0.55+0.75*smoothstep(70.0,14.0,hx.r)); leaf = mix(leaf,mix(vec3(0.20,0.075,0.016),vec3(0.24,0.15,0.022),q.z),(1.0-cone)*smoothstep(0.50,0.62,rgn)*step(0.50,la)*step(0.25,q.y)); leaf = mix(leaf,vec3(0.055,0.105,0.024),palm);
+#else
+  big = q.z > 0.965 ? 2.9 : 1.0; leaf = mix(leaf,mix(uTintA.brg*0.9,uTintA.gbr*1.1,step(0.5,rgn)),smoothstep(0.10,0.02,abs(rgn-0.5))*step(0.45,q.y)*0.75); // великаны над пологом и поляны другого цвета
+#endif
   float cd = 0.0;
 #ifdef CITY
   cd = cityDen(d); veg *= 1.0-0.93*smoothstep(0.04,0.16,cd);
 #endif
   if(r.z > smoothstep(0.62,0.40,n+0.30-veg*0.42)*smoothstep(0.05,0.30,veg)) GONE
-  if(step(0.5,cone) != k.x) GONE
-  float H = (1.0+0.35*(1.0-uCnt))*(k.x > 0.5 ? 13.0+13.0*q.y : 9.0+9.0*q.y)*fade, W = H*(k.x > 0.5 ? 0.24 : 0.38)*(0.8+0.4*q.z), a = r.x*6.283; vec3 e1 = normalize(cross(d,abs(d.y)<0.9?vec3(0,1,0):vec3(1,0,0))), e2 = cross(d,e1);
+  if((palm > 0.5 ? 2.0 : step(0.5,cone)) != k.x) GONE
+  float H = (1.0+0.35*(1.0-uCnt))*(k.x == 1.0 ? 13.0+13.0*q.y : 9.0+9.0*q.y)*fade*big, W = H*(k.x == 1.0 ? 0.24 : 0.38)*(big > 1.5 ? 0.85 : 1.0)*(0.8+0.4*q.z), a = r.x*6.283; vec3 e1 = normalize(cross(d,abs(d.y)<0.9?vec3(0,1,0):vec3(1,0,0))), e2 = cross(d,e1);
   mat2 R = mat2(cos(a),sin(a),-sin(a),cos(a)); vec2 h = R*position.xz, nh = R*normal.xz; float w = k.y > 0.5 ? W : H*0.06;
-  vRel = rel + (e1*h.x+e2*h.y)*w + d*(position.y*H-0.9); vN = normalize(e1*nh.x+e2*nh.y+d*normal.y); vUp = d; vAo = k.y > 0.5 ? mix(0.30,1.0,position.y) : 0.35; vQ = vec3(position.xz*W,position.y*H)+r*60.0;
+  float py = position.y; if(palm > 0.5){ if(k.y < 0.5) w *= 0.62; h += R*vec2(0.10,0.0)*min(py*py,0.85)*H/w; } // ствол пальмы изогнут
+  vRel = rel + (e1*h.x+e2*h.y)*w + d*(py*H-0.9); vN = normalize(e1*nh.x+e2*nh.y+d*normal.y); vUp = d; vAo = k.y > 0.5 ? mix(0.30,1.0,position.y) : 0.35; vQ = vec3(position.xz*W,position.y*H)+r*60.0; vGl = k.y > 0.5 ? smoothstep(0.40,0.62,rgn) : 0.0;
   vC = k.y > 0.5 ? leaf*(0.65+0.75*q.y)*mix(vec3(1.0),vec3(1.25,1.05,0.7),q.z*0.5) : vec3(0.055,0.040,0.028); vSh = textureLod(tS,(g*64.0+0.5)/65.0,0.0).r; air(rel);
   gl_Position = projectionMatrix*viewMatrix*vec4(vRel,1.0);
 }`;
-const TREE_FS = /* glsl */`${ATMO} ${LIT} uniform sampler2D tNoise; varying vec3 vN, vC, vUp, vRel, vQ; varying float vAo; void main(){ float far = smoothstep(500.0,1400.0,length(vRel)); vec3 l = (texture2D(tNoise,vQ.xz/7.0).rga+texture2D(tNoise,vQ.yz/7.0).gra-1.0); // листва: пятна света и тени
-  float m = mix(clamp(0.62+l.x*1.5,0.25,1.5),0.80,far); vec3 c = lit(vC*(0.55+0.45*vAo)*m,normalize(normalize(vN)+l*1.1*(1.0-far)),vUp,vRel,0.45,vAo); OUT(c) ${TAIL}`;
+const TREE_FS = /* glsl */`${ATMO} ${LIT} uniform sampler2D tNoise; varying vec3 vN, vC, vUp, vRel, vQ; varying float vAo, vGl; void main(){ float far = smoothstep(500.0,1400.0,length(vRel)); vec3 l = (texture2D(tNoise,vQ.xz/7.0).rga+texture2D(tNoise,vQ.yz/7.0).gra-1.0); // листва: пятна света и тени
+  float m = mix(clamp(0.62+l.x*1.5,0.25,1.5),0.80,far); vec3 c = lit(vC*(0.55+0.45*vAo)*m,normalize(normalize(vN)+l*1.1*(1.0-far)),vUp,vRel,0.45,vAo);
+#if KIND == 5
+  { float nt = smoothstep(0.10,-0.10,dot(vUp,uSun)), s = smoothstep(0.62,0.80,texture2D(tNoise,vQ.xz/13.0+vQ.yy/17.0).b*0.6+texture2D(tNoise,vQ.yz/5.0).r*0.4); c += mix(vec3(0.05,0.75,1.0),vec3(0.85,0.18,1.0),step(0.55,fract(vC.r*37.0)))*nt*(0.035+vGl*0.07+s*(0.35+0.9*vGl))*(0.3+0.7*vAo)*(0.8+0.2*sin(uTime*0.7+vQ.x*0.1)); } // ночью чужой лес светится
+#endif
+  OUT(c) ${TAIL}`;
 function treeGeo(near) {
   const p = [], n = [], k = [], tri = (a, b, c, s, part) => { const u = V(...b).sub(V(...a)), w = V(...c).sub(V(...a)), m = u.cross(w).normalize(); for (const q of [a, b, c]) { p.push(...q); const o = V(q[0], 0, q[2]); if (part && o.length() > 0.01) o.normalize().multiplyScalar(1.3); n.push(...m.clone().add(o).normalize().toArray()); k.push(s, part); } };
   const ring = (y, r, N, o = 0) => Array.from({ length: N }, (_, i) => [Math.cos((i + o) / N * 6.2832) * r, y, Math.sin((i + o) / N * 6.2832) * r]);
   const cone = (y0, y1, r, N, s, o) => { const R = ring(y0, r, N, o); for (let i = 0; i < N; i++) tri(R[i], [0, y1, 0], R[(i + 1) % N], s, 1); }, band = (A, B, s, part) => { const N = A.length; for (let i = 0; i < N; i++) { const j = (i + 1) % N; tri(A[i], B[i], A[j], s, part); tri(A[j], B[i], B[j], s, part); } };
-  const N = near ? 7 : 4; if (near) { cone(0.14, 0.62, 1, N, 1, 0); cone(0.40, 0.82, 0.74, N, 1, 0.5); cone(0.64, 1, 0.46, N, 1, 0); band(ring(0, 1, 3), ring(0.3, 0.7, 3), 1, 0); band(ring(0, 1, 3), ring(0.5, 0.7, 3), 0, 0); } else cone(0.10, 1, 0.95, N, 1, 0);
+  const N = near ? 7 : 4; if (near) { cone(0.14, 0.62, 1, N, 1, 0); cone(0.40, 0.82, 0.74, N, 1, 0.5); cone(0.64, 1, 0.46, N, 1, 0); band(ring(0, 1, 3), ring(0.3, 0.7, 3), 1, 0); band(ring(0, 1, 3), ring(0.5, 0.7, 3), 0, 0); } else { cone(0.10, 1, 0.95, N, 1, 0); band(ring(0, 1, 3), ring(0.5, 0.7, 3), 0, 0); }
   const A = ring(0.40, 0.62, N), B = ring(0.62, 1, N, 0.5), C = ring(0.86, 0.68, N); for (let i = 0; i < N; i++) { tri([0, 0.30, 0], A[i], A[(i + 1) % N], 0, 1); tri(C[i], [0, 1, 0], C[(i + 1) % N], 0, 1); } if (near) { band(A, B, 0, 1); band(B, C, 0, 1); } else band(A, C, 0, 1);
+  for (let i = 0, m = near ? 9 : 5; i < m; i++) { const a = (i + 0.3 * (i % 2)) / m * 6.2832, l = i % 3 ? 1 : 0.8, P = (r, w, y) => [Math.cos(a) * r - Math.sin(a) * w, y, Math.sin(a) * r + Math.cos(a) * w], t = i % 2 ? 0.70 : 0.82, b = near ? 0.13 : 0.24; tri(P(0, 0, 0.90), P(0.5 * l, -b, 0.95), P(0.5 * l, b, 0.95), 2, 1); tri(P(0.5 * l, -b, 0.95), P(l, 0, t), P(0.5 * l, b, 0.95), 2, 1); } band(ring(0, 1.2, 3), ring(0.92, 0.7, 3), 2, 0); // пальма
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(k, 2)); g.instanceCount = TREES * TREES; return g;
 }
 
@@ -79,7 +91,7 @@ bool lot(ivec2 L, vec3 d, out vec3 b, out vec3 r, out vec3 q, out float den){ r 
   return true; }`;
 const BLD_VS = /* glsl */`#define ss1 smoothstep
 ${ATMO} ${FACE_GLSL} ${HAT} ${CITY_GLSL} ${HEAD} ${LOT_GLSL}
-attribute float tier, iid; uniform float uCnt, uTot; varying vec3 vN, vUp, vRel; varying vec4 vF; flat varying vec3 vR, vQ; flat varying vec4 vB; // vF: метры по стене, метры вверх, доля ширины, крыша
+attribute float tier, iid; uniform float uCnt, uTot; varying vec3 vN, vUp, vRel; varying vec4 vF; flat varying vec3 vR, vQ, vS; flat varying vec4 vB; // vS: район (два числа) и форма; vF: метры по стене, метры вверх, доля ширины, крыша
 void main(){
   int id = int(iid+0.5); ivec2 ij = ivec2(id%${LOTS}, id/${LOTS}); vec2 g = (vec2(ij)+0.5)/${LOTS}.0; vec3 d = faceDir(g), b; float den; if(!lot(uLo+ij,d,b,vR,vQ,den)) GONE
   vec2 hx = hAx(g); if(hx.r < 2.0 || hx.g <= 0.0) GONE
@@ -91,24 +103,35 @@ void main(){
   vec3 ax = (faceDir(g+vec2(1.0/${LOTS}.0,0.0))-d)*uR, az = (faceDir(g+vec2(0.0,1.0/${LOTS}.0))-d)*uR; float H = b.y*fade, y0, y1, w; bool sl = vQ.y < (CITY == 2 ? 0.35 : 0.75); // коробка или уступы
   if(sl){ y0 = tier < 0.5 ? 0.0 : tier < 1.5 ? 1.0 : 1.04; y1 = tier < 0.5 ? 1.0 : tier < 1.5 ? 1.04 : CITY == 2 && vQ.z > 0.4 ? 1.22 : 1.045; w = tier < 0.5 ? 1.0 : tier < 1.5 ? 0.5 : 0.025; }
   else { float a = 0.45+0.25*vQ.z; y0 = tier < 0.5 ? 0.0 : tier < 1.5 ? a : a+(1.0-a)*0.6; y1 = tier < 0.5 ? a : tier < 1.5 ? a+(1.0-a)*0.6 : 1.0; w = tier < 0.5 ? 1.0 : tier < 1.5 ? 0.76 : 0.50; }
-  float y = mix(y0,y1,position.y)*H - (tier < 0.5 ? (1.0-position.y)*25.0 : 0.0); vRel = rel + ax*position.x*b.x*w + az*position.z*b.z*w + d*y;
-  vec3 X = normalize(ax), Z = normalize(az); vN = X*normal.x+Z*normal.z+d*normal.y; vUp = d; float L = abs(normal.x) > 0.5 ? length(az)*b.z*w : length(ax)*b.x*w, s = abs(normal.x) > 0.5 ? position.z*sign(dot(Z,cross(d,vN))) : position.x*sign(dot(X,cross(d,vN)));
-  vF = vec4(s*L,y,s,normal.y); vB = vec4(H,L,tier,den); vSh = textureLod(tS,(g*64.0+0.5)/65.0,0.0).r; air(vRel); gl_Position = projectionMatrix*viewMatrix*vec4(vRel,1.0);
+  vS = vec3(r3(lh(ivec3(floor(d*uR/6500.0)))).xy,fract(vQ.x*7.3+vQ.z*3.1)); vec2 tp = vec2(1.0); float rot = 0.0; // у района своя палитра, у дома своя форма
+#if CITY == 2
+  if(tier > 1.5 && vS.z < 0.34){ y1 = max(y1,1.0)+0.32; tp = vec2(0.04); w = max(w,sl ? 0.10 : 0.42); } else if(!sl && vS.z < 0.62) rot = tier*0.42; else if(vS.z > 0.80 && tier < 0.5 && sl) tp = vec2(0.58);
+#else
+  bool house = b.y < 21.0; if(house){ if(tier > 0.5 && tier < 1.5){ y0 = 1.0; y1 = 1.0+min(b.x*length(ax)*0.62,7.0)/b.y; w = 1.08; tp = vS.x > 0.75 ? vec2(0.05) : vec2(1.0,0.0); } else if(tier > 1.5){ y0 = 0.9; y1 = 1.0+min(b.x*length(ax)*0.62,7.0)/b.y*1.15; w = 0.09; } else { y0 = 0.0; y1 = 1.0; w = 1.0; } vS.z = 2.0; }
+  else if(tier > 1.5 && vS.z < 0.30 && b.y > 45.0){ y1 = 1.18; tp = vec2(0.03); w = sl ? 0.30 : w; if(sl) y0 = 1.0; } else if(!sl && vS.z > 0.70 && tier > 1.5) rot = 0.785;
+#endif
+  if(sl && tier > 0.5 && tier < 1.5 && vS.z < 1.5 && tp.x > 0.99) w = 0.5;
+  vec2 pq = vec2(position.x*b.x*length(ax),position.z*b.z*length(az))*mix(vec2(1.0),tp,position.y), ho = vec2(b.x*length(ax),b.z*length(az)); vec3 nn = normal; if(rot > 0.0){ float cr = cos(rot), sr = sin(rot); mat2 M = mat2(cr,sr,-sr,cr); float mn = min(ho.x,ho.y); pq = M*(pq*min(vec2(1.0),mn/ho)); nn.xz = M*nn.xz; }
+  float y = mix(y0,y1,position.y)*H - (tier < 0.5 ? (1.0-position.y)*25.0 : 0.0); vRel = rel + (normalize(ax)*pq.x + normalize(az)*pq.y)*w + d*y;
+  vec3 X = normalize(ax), Z = normalize(az); vN = X*nn.x+Z*nn.z+d*nn.y; if(tp.y < 0.99 && abs(normal.y) < 0.5){ float ru = abs(normal.x) > 0.5 ? (1.0-tp.x)*ho.x*w : (1.0-tp.y)*ho.y*w; vN = normalize(vN*(y1-y0)*H+d*ru); } vUp = d; float L = abs(normal.x) > 0.5 ? length(az)*b.z*w : length(ax)*b.x*w, s = abs(normal.x) > 0.5 ? position.z*sign(dot(Z,cross(d,vN))) : position.x*sign(dot(X,cross(d,vN)));
+  vF = vec4(s*L,y,s,vS.z > 1.5 && tier > 0.5 && tier < 1.5 && abs(normal.y) < 0.5 && (abs(normal.z) > 0.5 || tp.x < 0.5) ? 2.0 : normal.y); vB = vec4(H,L,tier,den); vSh = textureLod(tS,(g*64.0+0.5)/65.0,0.0).r; air(vRel); gl_Position = projectionMatrix*viewMatrix*vec4(vRel,1.0);
 }`;
-const BLD_FS = /* glsl */`${ATMO} ${LIT} uniform sampler2D tAds; varying vec3 vN, vUp, vRel; varying vec4 vF; flat varying vec3 vR, vQ; flat varying vec4 vB;
+const BLD_FS = /* glsl */`${ATMO} ${LIT} uniform sampler2D tAds; varying vec3 vN, vUp, vRel; varying vec4 vF; flat varying vec3 vR, vQ, vS; flat varying vec4 vB;
 float h2(vec2 p){ p = fract(p*vec2(0.1031,0.1137)+vR.xy*7.3); p += dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*91.7); }
 vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.0,0.667,0.333))*6.0-3.0)-1.0,0.0,1.0); }
-void main(){ vec3 N = normalize(vN), V = -normalize(vRel); float mu = dot(vUp,uSun), nt = smoothstep(0.14,-0.05,mu), side = 1.0-step(0.5,abs(vF.w)); vec3 e = vec3(0.0);
+void main(){ vec3 N = normalize(vN), V = -normalize(vRel); float mu = dot(vUp,uSun), nt = smoothstep(0.14,-0.05,mu), side = 1.0-step(0.5,abs(vF.w)), roof = step(1.5,vF.w); vec3 e = vec3(0.0);
 #if CITY == 2
   vec2 cs = vec2(5.0,5.0); vec3 alb = mix(vec3(0.05,0.06,0.085),vec3(0.20,0.22,0.26),vR.z*vR.z);
 #else
   vec2 cs = vec2(3.4,3.4); vec3 alb = mix(mix(vec3(0.30,0.24,0.19),vec3(0.42,0.40,0.37),vR.z),mix(vec3(0.17,0.18,0.19),vec3(0.36,0.33,0.29),step(0.55,vR.x*1.1)),smoothstep(45.0,80.0,vB.x));
+  float ds = vS.x*5.0; if(ds < 1.0) alb = mix(alb,vec3(0.62,0.59,0.53)*(0.8+0.3*vR.y),0.85); else if(ds < 2.0) alb = mix(alb,mix(vec3(0.27,0.105,0.065),vec3(0.36,0.20,0.13),vR.y),0.8); else if(ds < 3.0) alb = mix(alb,mix(vec3(0.52,0.40,0.27),0.30+0.17*hue(vR.y),0.5),0.70); else if(ds < 4.0) alb = mix(alb,vec3(0.075,0.115,0.145)*(0.7+0.8*vR.y),smoothstep(25.0,45.0,vB.x)); // белый юг, кирпич, пёстрые дома, стекло
+  if(roof > 0.5){ alb = ds < 1.0 || ds > 4.0 ? vec3(0.33,0.125,0.065) : ds < 2.0 ? vec3(0.075,0.080,0.095) : ds < 3.0 ? mix(vec3(0.30,0.10,0.055),vec3(0.13,0.16,0.15),step(0.5,vR.y)) : vec3(0.15,0.12,0.10); alb *= (0.8+0.4*vQ.x)*(0.86+0.14*sin(vF.x*5.0)); } else if(vF.w > 0.5) alb = vQ.z > 0.72 ? vec3(0.055,0.10,0.030) : alb*0.7; // скаты и сады на крышах
 #endif
   vec2 c = vF.xy/cs, id = floor(c), f = fract(c), aw = fwidth(c); float far = smoothstep(0.35,1.1,max(aw.x,aw.y)), fl = 0.12+0.50*vQ.x*vR.y+0.12*vR.z, on = step(1.0-fl,h2(id)), win = smoothstep(0.14-aw.x,0.14+aw.x,f.x)*smoothstep(0.86+aw.x,0.86-aw.x,f.x)*smoothstep(0.24-aw.y,0.24+aw.y,f.y)*smoothstep(0.80+aw.y,0.80-aw.y,f.y);
-  bool sl = vQ.y < (CITY == 2 ? 0.35 : 0.75); float body = side*(sl ? step(vB.z,0.5) : 1.0); win *= body; vec3 warm = mix(vec3(1.0,0.66,0.32),vec3(0.72,0.86,1.15),step(0.62,fract(h2(id+17.0)+vR.y*0.4)));
+  bool sl = vQ.y < (CITY == 2 ? 0.35 : 0.75); float body = side*(sl || vS.z > 1.5 ? step(vB.z,0.5) : 1.0); if(fract(vS.z*5.7+vS.y) > 0.62 && vB.x > 40.0){ win = mix(win,smoothstep(0.22-aw.y,0.22+aw.y,f.y)*smoothstep(0.84+aw.y,0.84-aw.y,f.y),0.9); } else if(fract(vS.z*5.7+vS.y) > 0.40 && vB.x > 40.0) win *= 0.35+0.65*step(0.25,fract(c.x*0.25)); /* ленты окон или вертикальные рёбра */ win *= body; vec3 warm = mix(vec3(1.0,0.66,0.32),vec3(0.72,0.86,1.15),step(0.62,fract(h2(id+17.0)+vR.y*0.4)));
   e += mix(warm*win*on*(0.5+0.9*h2(id+5.0)),mix(vec3(1.0,0.68,0.38),vec3(0.62,0.80,1.15),step(0.55,vR.y))*body*fl*0.42*(0.7+0.6*h2(floor(id/vec2(3.0,2.0)))),far)*nt*(CITY == 2 ? 1.5 : 1.0); alb = mix(alb,alb*0.45,mix(win,body*0.35,far));
 #if CITY == 2
-  vec3 nc = hue(vR.x*3.7+vQ.x); float ed = smoothstep(0.93,0.97,abs(vF.z)); if(vQ.x > 0.50) e += nc*ed*body*(1.6*nt+0.10);
+  vec3 nc = hue(vS.x+(vR.x-0.5)*0.30); float ed = smoothstep(0.93,0.97,abs(vF.z)); if(vQ.x > 0.50) e += nc*ed*body*(1.6*nt+0.10);
   if(vQ.z > 0.55) e += nc.brg*side*smoothstep(3.5,1.5,abs(vF.y-vB.x*0.985))*(1.8*nt+0.1)*step(vB.z,0.5);
   if(vR.y > 0.45 && vB.z < 0.5 && side > 0.5){ float w = vB.y*0.88, top = vB.x*(vQ.y < 0.35 ? 0.90 : 0.42); vec2 u = vec2(vF.x/w*0.5+0.5,(vF.y-top+w)/w); // экран с рекламой
     if(u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0 && top-w > 12.0){ float ix = floor(mod(vR.z*977.0+floor(uTime/9.0+vR.y*5.0)*3.0,8.0)); vec2 fr = min(u,1.0-u); vec3 ad = texture2D(tAds,(vec2(mod(ix,2.0),floor(ix*0.5))+clamp(u,0.01,0.99))*vec2(0.5,0.25)).rgb; float ln = 0.90+0.10*sin(u.y*40.0-uTime*3.0); e = ad*ln*(1.9*nt+0.45)+vec3(0.6,0.8,1.0)*smoothstep(0.012,0.004,min(fr.x*2.0,fr.y))*nt; alb = vec3(0.02); } }

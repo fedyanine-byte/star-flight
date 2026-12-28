@@ -17,6 +17,7 @@ export class Sound {
     this.warp = this.G(0, D); this.warpF = this.Q('bandpass', 900, 3.5, this.warp); this.wo = [this.osc('sine', 110, this.warp), this.osc('sine', 165, this.warp)];
     // ветер: гул обтекания, тело порыва, шипение и два поющих тона
     this.windG = this.G(1.2, D); this.wl = [['lowpass', 130, 0.7], ['bandpass', 420, 0.55], ['highpass', 2600, 0.5], ['bandpass', 640, 14], ['bandpass', 1010, 18]].map(([t, f, q]) => { const g = this.G(0, this.windG); return { g, f: this.Q(t, f, q, g) }; });
+    this.rainG = [this.G(0, D), this.G(0, D)]; this.rainF = [this.Q('highpass', 1900, 0.4, this.rainG[0]), this.Q('bandpass', 620, 0.5, this.rainG[1])];
     this.surfG = [0, 1].map(() => this.G(0, D));
     // музыка: сухой хор и собор
     this.music = this.G(0, this.duckM); this.mus = this.G(0.45, this.music); this.hallG = this.G(1.5, this.music); this.busM = this.Q('highshelf', 3500, 0.7, this.mus); this.busM.gain.value = -3; this.chord = 0; this.at = 0;
@@ -29,7 +30,7 @@ export class Sound {
   got(m) {
     const x = this.x, b = x.createBuffer(m.ch.length, m.ch[0].length, m.sr); m.ch.forEach((c, i) => b.copyToChannel(c, i));
     if (m.name === 'thunder') return this.roll(b, m); (this.B[m.name] ||= [])[m.i] = b; const L = (to, rate = 1) => this.src(b, to, { loop: true, rate, off: R() * b.duration });
-    if (m.name === 'pink') { L(this.engF); L(this.warpF); this.wl.forEach((w, i) => L(w.f, 0.93 + i * 0.035)); }
+    if (m.name === 'pink') { L(this.engF); L(this.warpF); L(this.rainF[0], 1.31); L(this.rainF[1], 0.77); this.wl.forEach((w, i) => L(w.f, 0.93 + i * 0.035)); }
     if (m.name === 'hall') { const c = x.createConvolver(); c.buffer = b; c.connect(this.hallG); this.busM.connect(c); this.hall = c; } if (m.name === 'surf') L(this.surfG[m.i]);
   }
   get any() { return this.on || this.mu; }
@@ -78,8 +79,9 @@ export class Sound {
     S(this.warp.gain, 0.11 * w); S(this.warpF.frequency, 500 + 2600 * w, 0.4); S(this.wo[0].frequency, 80 + 130 * w, 0.4); S(this.wo[1].frequency, 121 + 194 * w, 0.4);
     // порывы: три независимых медленных блуждания
     this.gust.forEach((g, i) => { if (n > this.gt[i]) { this.gt[i] = n + rnd(0.5, [3.5, 1.6, 2.6][i]); this.gg[i] = R() ** 1.4; } this.gust[i] += (this.gg[i] - g) * [0.035, 0.09, 0.05][i]; });
-    const [g0, g1, g2] = this.gust, q = clamp(g0 * 0.7 + g1 * 0.45), A = s.air * (0.22 + 0.78 * Math.min(1, s.v / 900)) * wide, W = this.wl, howl = A * q * q; S(W[0].g.gain, A * (0.35 + 0.75 * q) * 0.75, 0.2); S(W[1].g.gain, A * (0.22 + 1.1 * q) * 0.85, 0.2); S(W[2].g.gain, A * a * (0.10 + 0.30 * g1), 0.2); S(W[3].g.gain, howl * 0.95, 0.25); S(W[4].g.gain, A * g2 * g2 * 0.55, 0.25);
+    const [g0, g1, g2] = this.gust, q = clamp(g0 * 0.7 + g1 * 0.45), A = s.air * Math.min(1.2, 0.22 + 0.78 * Math.min(1, s.v / 900) + 0.5 * (s.gale || 0)) * wide, W = this.wl, howl = A * q * q; S(W[0].g.gain, A * (0.35 + 0.75 * q) * 0.75, 0.2); S(W[1].g.gain, A * (0.22 + 1.1 * q) * 0.85, 0.2); S(W[2].g.gain, A * a * (0.10 + 0.30 * g1), 0.2); S(W[3].g.gain, howl * 0.95, 0.25); S(W[4].g.gain, A * g2 * g2 * 0.55, 0.25);
     S(W[1].f.frequency, 230 + 520 * q + 420 * a, 0.3); S(W[3].f.frequency, 330 + 330 * q + 260 * a, 0.35); S(W[4].f.frequency, 620 + 520 * g2 + 400 * a, 0.35);
+    { const r = (s.rain || 0) * wide; S(this.rainG[0].gain, 0.55 * r * (0.85 + 0.3 * g1), 0.5); S(this.rainG[1].gain, 0.40 * r * (0.7 + 0.6 * g0), 0.5); }
     // море тише с высотой, прибой слышен у берега
     const near = s.air * wide * Math.exp(-Math.max(0, s.h) / 420); S(this.surfG[1].gain, 0.72 * near * s.coast, 0.4); S(this.surfG[0].gain, 0.5 * near * s.sea * (1 - 0.6 * s.coast), 0.4); S(this.sky.gain, wide * clamp(s.air * 1.4), 0.3);
     S(this.music.gain, 0.27 - 0.09 * s.air, 1); S(this.wet.gain, s.cave ? 0.9 : 0.3, 0.5); if (this.mu) this.compose(n, s.chord); if (s.cave && R() < 0.07) this.ping(900 + R() * 1900, 0.03 + R() * 0.04, 0.5 + R());
