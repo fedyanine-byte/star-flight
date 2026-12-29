@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const V = () => new THREE.Vector3();
 export class MotionBlur {
   constructor(low) {
-    const s = localStorage.getItem('sf-blur'); this.on = s ? s === '1' : !low && !matchMedia('(prefers-reduced-motion: reduce)').matches; this.tex = null; this.size = new THREE.Vector2(); this.fresh = true; this.p = V(); this.R = V(); this.U = V(); this.F = V();
+    this.on = localStorage.getItem('sf-mb') === '1'; /* по умолчанию выключен у всех, старый ключ sf-blur не читаем */ this.tex = null; this.size = new THREE.Vector2(); this.fresh = true; this.p = V(); this.R = V(); this.U = V(); this.F = V();
     const v = x => ({ value: x }), u = this.u = { tF: v(null), uCR: v(V()), uCU: v(V()), uCF: v(V()), uPR: v(V()), uPU: v(V()), uPF: v(V()), uT: v(new THREE.Vector2()), uPT: v(new THREE.Vector2()), uMv: v(V()), uUp: v(V()), uG: v(new THREE.Vector3()), uK: v(0) };
     this.scene = new THREE.Scene(); this.cam = new THREE.Camera(); const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, defines: { TAPS: low ? 5 : 9 }, uniforms: u, vertexShader: 'varying vec2 q; void main(){ q=position.xy; gl_Position=vec4(position.xy,0.,1.); }',
       fragmentShader: `varying vec2 q; uniform sampler2D tF; uniform vec3 uCR,uCU,uCF,uPR,uPU,uPF,uMv,uUp,uG; uniform vec2 uT,uPT; uniform float uK;
@@ -11,7 +11,7 @@ export class MotionBlur {
         vec3 p=rd*t+uMv; float z=dot(p,uPF); vec2 h=z>0.01*t?vec2(dot(p,uPR),dot(p,uPU))/(z*uPT):q; vec2 v=(q-h)*0.5*uK; float l=length(v); v*=min(1.0,0.045/max(l,1e-6)); vec2 u=q*0.5+0.5; float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))-0.5; vec3 s=vec3(0.0);
         for(int i=0;i<TAPS;i++) s+=texture2D(tF,clamp(u+v*((float(i)+0.5+j*0.7)/float(TAPS)-0.5),0.001,0.999)).rgb; gl_FragColor=vec4(s/float(TAPS),1.0); }` })); m.frustumCulled = false; this.scene.add(m);
   }
-  set(v) { this.on = v; this.fresh = true; localStorage.setItem('sf-blur', v ? '1' : '0'); if (!v) { this.tex?.dispose(); this.tex = null; } }
+  set(v) { this.on = v; this.fresh = true; localStorage.setItem('sf-mb', v ? '1' : '0'); if (!v) { this.tex?.dispose(); this.tex = null; } }
   // Раз в кадр: запоминаем положение камеры; p - абсолютное (float64), возвращает true, если смаз заметен
   step(p, camera, dt) {
     const u = this.u, e = camera.matrixWorld.elements, T = Math.tan(camera.fov * Math.PI / 360); u.uPR.value.copy(this.R); u.uPU.value.copy(this.U); u.uPF.value.copy(this.F); u.uPT.value.copy(u.uT.value); u.uMv.value.subVectors(p, this.p); this.p.copy(p); u.uCR.value.copy(this.R.set(e[0], e[1], e[2]).normalize()); u.uCU.value.copy(this.U.set(e[4], e[5], e[6]).normalize()); u.uCF.value.copy(this.F.set(-e[8], -e[9], -e[10]).normalize()); u.uT.value.set(T * camera.aspect, T);
