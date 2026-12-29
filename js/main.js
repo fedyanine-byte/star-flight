@@ -419,7 +419,7 @@ function draw(dt, budget = 3) {
   { const P = near.star || pad || tube ? null : near; t1.subVectors(ship.p, near.pos); life.update(dt, P, t1.clone(), V().subVectors(cam.p, near.pos), ship.dir, ship.v, alt, zm.near, (p, r, up) => fountain(p, r, up)); }
   storm.update(dt, near.star || near.neon ? null : near, t1.subVectors(cam.p, near.pos), ship.dir, near.star || tube ? 0 : Math.max(1 - env.day * 3, wx.w.rain > 0.6 ? 1 : 0), alt);
   { let c = null, m = 40000; if (!near.star) for (const b of places) if (b.host === near && !b.craft) { const d = b.pos.distanceTo(cam.p); if (d < m && b.pos.distanceTo(near.pos) - near.R > 700) { m = d; t1.subVectors(b.pos, near.pos); c = clearAt.set(t1.x, t1.y, t1.z, 6500); } } // над высокогорными местами оставляем просвет
-    clouds.update(near.star || tube ? null : near, t2.subVectors(cam.p, near.pos), camera, wx, c); flare.u.uCl.value = clouds.mesh.visible ? 1 : 0; flare.u.tCl.value = clouds.cu.tH.value; if (!clouds.on) for (const p of planets) if (p.shellU) p.shellU.value = 0; }
+    clouds.update(near.star || tube ? null : near, t2.subVectors(cam.p, near.pos), camera, wx, c); flare.u.uCl.value = clouds.mesh.visible ? 1 : 0; flare.u.tCl.value = clouds.cu.tH.value; if (!clouds.on) for (const p of planets) if (p.shellU) p.shellU.value = p.name === 'Venus' ? 1 : 0; }
   if ((near.kind === KIND.EARTH || near.kind === KIND.SEA) && alt < 60000) eng.sea.update();
   eng.flush(budget);
   // Дневное небо гасит звёзды
@@ -457,7 +457,7 @@ function draw(dt, budget = 3) {
   flare.main.visible = I > 0.01; flare.glare.visible = G > 0.01; flare.u.uG.value = G; flare.u.uD.value = Math.tan(Math.asin(Math.min(0.97, sa))) * camera.projectionMatrix.elements[5];
   if (I > 0.01 || G > 0.01) { flare.u.uP.value.set(t1.x, t1.y); flare.u.uI.value = I; flare.u.uC.value.set(...sun.col); renderer.render(flare.scene, flare.cam); }
   warp.render(renderer, dt, t1.copy(ship.dir).multiplyScalar(1000).project(camera));
-  shore(wet && air > 0.02); sound.update({ power: ship.power, v: ship.v, air, cave: tube, chord: near.star ? 0 : near.kind + 1, rain: wx.now === 'rain' ? wx.w.rain * air : 0, gale: Math.max(wx.w.dust, wx.w.snow, wx.w.rain * 0.6), ...sea }); hud();
+  shore(wet && air > 0.02); sound.update({ power: ship.power, v: ship.v, air, cave: tube, chord: near.star ? 0 : near.kind + 1, rain: wx.now === 'rain' || wx.now === 'acid' ? Math.max(wx.w.rain, wx.w.acid) * air : 0, gale: Math.max(wx.w.dust, wx.w.snow, wx.w.rain * 0.6), ...sea }); hud();
 }
 // Где вода: каждый кадр одна проба вокруг корабля, 8 направлений на 4 дальностях
 const sea = { sea: 0, coast: 0, h: 1e9 }, probe = new Float32Array(32); let pi = 0;

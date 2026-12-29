@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { ATMO } from './planet.js';
 import { KIND, ss } from './heights.js';
+import { BARE } from './weather.js';
 // Объёмные облака. Лучи идут сквозь слой вокруг ближайшей планеты в уменьшенный буфер, кадры накапливаются (иначе зерно),
 // потом слой кладётся в сцену планеты со своей глубиной: горы и дома закрывают облака и тонут в них по-настоящему.
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), FULL = 'varying vec2 q; void main(){ q=position.xy; gl_Position=vec4(position.xy,0.,1.); }';
 //             покрытие, низ, толщина (м), густота, цвет
 const LOOK = {
   [KIND.EARTH]: [0.50, 2300, 2900, 1, [1, 1, 1]], [KIND.SEA]: [0.50, 2100, 2800, 1, [1, 1, 1]], [KIND.ICE]: [0.52, 2400, 2000, 0.7, [0.94, 0.98, 1.04]], [KIND.DESERT]: [0.30, 3400, 1500, 0.45, [1.0, 0.90, 0.78]], [KIND.LAVA]: [0.56, 2800, 2600, 1.1, [0.42, 0.34, 0.31]],
-  Mars: [0.26, 4600, 1300, 0.30, [1.0, 0.86, 0.74]], Venus: [0.86, 3000, 2600, 1, [0.92, 0.76, 0.50]], Titan: [0.56, 2300, 2400, 0.8, [0.95, 0.66, 0.34]], Pelagia: [0.48, 1700, 2700, 1, [1, 1, 1]], Lumina: [0.44, 3300, 1900, 0.9, [0.96, 0.92, 1.04]]
+  Venus: [0.98, 3000, 2600, 1, [0.95, 0.78, 0.42]], Titan: [0.56, 2300, 2400, 0.8, [0.95, 0.66, 0.34]], Pelagia: [0.48, 1700, 2700, 1, [1, 1, 1]], Lumina: [0.44, 3300, 1900, 0.9, [0.96, 0.92, 1.04]]
 };
 const NOISE = /* glsl */`
 uvec3 pcg(uvec3 v){ v=v*1664525u+1013904223u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; v^=v>>16u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; return v; }
@@ -86,13 +87,13 @@ void main(){
     const tex = (s, k) => { const f = [p.x / s + k * T * 0.00010, p.y / s, p.z / s + k * T * 0.00007].map(v => (v - Math.floor(v)) * N - 0.5), i = f.map(Math.floor), r = f.map((v, j) => v - i[j]); let a = 0; for (let c = 0; c < 8; c++) { const b = [c & 1, c >> 1 & 1, c >> 2], g = b.map((v, j) => (i[j] + v + N) % N); a += D[((g[2] * N + g[1]) * N + g[0]) * 4 + 3] * b.reduce((m, v, j) => m * (v ? r[j] : 1 - r[j]), 1); } return a / 255; };
     const n = ss(0.26, 0.74, tex(52000, 1) * 0.62 + tex(17000, -1) * 0.38), t = 1 - o.uCov.value * (1 - 0.45 * ss(0.10, -0.20, dir.dot(P.sun))), c = ss(t - 0.16, t + 0.34, n) * (o.uMap.value ? 0.62 : 1), w = o.uRain.value; return c + (0.72 + 0.28 * n - c) * w;
   }
-  look(P) { return !P?.atm || P.neon || P.kind === KIND.GAS ? null : LOOK[P.name] || LOOK[P.kind] || null; }
+  look(P) { return !P?.atm || P.neon || P.kind === KIND.GAS || BARE.has(P.name) ? null : LOOK[P.name] || LOOK[P.kind] || null; }
   // P - ближайшая планета; c - камера относительно её центра (float64); wx - погода; clr - место, над которым нужен просвет
   update(P, c, camera, wx, clr) {
     const K = this.on ? this.look(P) : null, alt = K ? c.length() - P.R : 0, seen = K && alt < P.R * 4; if (this.P && this.P !== P || !seen) { if (this.P) { this.mesh.removeFromParent(); if (this.P.shellU) this.P.shellU.value = 1; } this.P = null; this.mesh.visible = false; } if (!seen) return;
     const o = this.own, U = P.uniforms; if (this.P !== P) { this.P = P; P.scene.add(this.mesh); this.fresh = true; for (const k of ['uSun', 'uSunCol', 'uBeta', 'uMie', 'uH', 'uFog', 'uFogC', 'uAmb', 'uCamP']) o[k] = U[k]; o.tC.value = P.clouds || this.blank; o.uMap.value = P.clouds && P.name === 'Earth' ? 1 : 0; this.march.uniformsNeedUpdate = true; }
     // Издали Землю и Венеру красиво закрывает снимок облаков, объём появляется на подлёте
-    const f = P.shellU ? ss(P.R * 0.55, P.R * 0.22, alt) : ss(P.R * 4, P.R * 3, alt); if (P.shellU) P.shellU.value = 1 - f; o.uFar.value = 1 - f; this.mesh.visible = f > 0; if (!f) { this.fresh = true; return; }
+    const f = P.name === 'Venus' ? ss(22000, 10000, alt) : P.shellU ? ss(P.R * 0.55, P.R * 0.22, alt) : ss(P.R * 4, P.R * 3, alt); if (P.shellU) P.shellU.value = 1 - f; o.uFar.value = 1 - f; this.mesh.visible = f > 0; if (!f) { this.fresh = true; return; }
     camera.updateMatrixWorld(); this.size(); const [cov, base, th, den, col] = K, e = camera.matrixWorld.elements, T = Math.tan(camera.fov * Math.PI / 360), pv = this.prev; o.uC0.value.copy(c); o.uAlt.value = alt; o.uR.value = P.R; o.uCR.value.set(e[0], e[1], e[2]).normalize(); o.uCU.value.set(e[4], e[5], e[6]).normalize(); o.uCF.value.set(-e[8], -e[9], -e[10]).normalize(); o.uTan.value.set(T * camera.aspect, T); o.uLay.value.set(base, th, 0.011 * den, 0); o.uCov.value = cov; o.uRain.value = Math.min(1, wx.cover * 1.35) * (1 - o.uFar.value); o.uCol.value.set(...col).multiplyScalar(1 - 0.35 * o.uRain.value); o.uPA.value = 2 * T / this.a.height; o.uTex.value = 7600 / this.vol.image.width; o.uJ.value = (++this.frame * 0.61803) % 1; if (clr) o.uClr.value.copy(clr); else o.uClr.value.w = 0;
     const r = this.r, old = r.getRenderTarget(), mv = this.ru.uMv.value.subVectors(c, pv.p), jump = mv.length() > 9000; this.quad.material = this.march; r.setRenderTarget(this.a); r.render(this.qs, this.qc);
     const u = this.ru, A = this.h[this.i], B = this.h[this.i ^= 1]; u.tA.value = this.a.textures[0]; u.tB.value = this.a.textures[1]; u.tH.value = A.texture; u.uPR.value.copy(pv.r); u.uPU.value.copy(pv.u); u.uPF.value.copy(pv.f); u.uPT.value.copy(pv.t || o.uTan.value); u.uKeep.value = this.fresh || jump ? 0 : 0.90; this.quad.material = this.blend; r.setRenderTarget(B); r.render(this.qs, this.qc); r.setRenderTarget(old);
