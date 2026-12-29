@@ -31,7 +31,7 @@ export class Sound {
     const x = this.x, b = x.createBuffer(m.ch.length, m.ch[0].length, m.sr); m.ch.forEach((c, i) => b.copyToChannel(c, i));
     if (m.name === 'thunder') return this.roll(b, m); (this.B[m.name] ||= [])[m.i] = b; const L = (to, rate = 1) => this.src(b, to, { loop: true, rate, off: R() * b.duration });
     if (m.name === 'pink') { L(this.engF); L(this.warpF); L(this.rainF[0], 1.31); L(this.rainF[1], 0.77); this.wl.forEach((w, i) => L(w.f, 0.93 + i * 0.035)); }
-    if (m.name === 'hall') { const c = x.createConvolver(); c.buffer = b; c.connect(this.hallG); this.busM.connect(c); this.hall = c; } if (m.name === 'surf') L(this.surfG[m.i]);
+    if (m.name === 'hall') { const c = x.createConvolver(); c.buffer = b; c.connect(this.hallG); if (!this.rev) this.busM.connect(c); this.hall = c; } if (m.name === 'surf') L(this.surfG[m.i]);
   }
   get any() { return this.on || this.mu; }
   level(k) { const n = this.x.currentTime; this.out.gain.setTargetAtTime(this.on ? this.vol : 0, n, k); this.outM.gain.setTargetAtTime(this.mu ? this.vol : 0, n, k); }
@@ -43,7 +43,9 @@ export class Sound {
   duck(k, t, at = this.x.currentTime) { for (const { gain: g } of [this.duckG, this.duckM]) { g.setTargetAtTime(1 - k, at, 0.03); g.setTargetAtTime(1, at + t * 0.35, t * 0.4); } }
   ping(f, v = 0.1, t = 1.2, to = this.send) { if (!this.x || !this.on) return; const x = this.x, o = x.createOscillator(), g = x.createGain(), n = x.currentTime; o.frequency.value = f; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(v, n + 0.01); g.gain.exponentialRampToValueAtTime(1e-4, n + t); o.connect(g); g.connect(this.out); if (to) g.connect(to); o.start(); o.stop(n + t); }
   pan(p, to) { const x = this.x; if (!x.createStereoPanner) return to; const s = x.createStereoPanner(); s.pan.value = p; s.connect(to); return s; }
-  zap(side = 0) { const b = this.B.laser; if (!this.ok() || !b?.length) return; let i; do i = R() * b.length | 0; while (b.length > 1 && i === this.last); this.last = i; const g = this.G(0.52, this.pan(side ? 0.22 : -0.22, this.out)); g.connect(this.send); this.src(b[i], g, { rate: rnd(0.95, 1.06) }); this.duck(0.18, 0.3); }
+  zap(side = 0) { const b = this.B.laser; if (!this.ok() || !b?.length) return; let i; do i = R() * b.length | 0; while (b.length > 1 && i === this.last); this.last = i; const g = this.G(0.52, this.pan(side ? 0.22 : -0.22, this.out)); g.connect(this.send); this.src(this.rev ? this.flip(b[i]) : b[i], g, { rate: rnd(0.95, 1.06) }); this.duck(0.18, 0.3); }
+  // Пуск ракеты: хлопок и уходящее вдаль шипение
+  rocket() { if (!this.ok()) return; const x = this.x, n = x.currentTime; if (!this.hiss) { const b = this.hiss = x.createBuffer(1, x.sampleRate * 2, x.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; } const g = this.G(0, this.out), f = this.Q('bandpass', 1500, 0.6, g), s = this.src(this.hiss, f, { loop: true }); g.connect(this.G(0.4, this.send)); g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(0.34, n + 0.07); g.gain.exponentialRampToValueAtTime(1e-3, n + 1.9); f.frequency.setValueAtTime(700, n); f.frequency.exponentialRampToValueAtTime(2600, n + 0.25); f.frequency.exponentialRampToValueAtTime(320, n + 1.9); s.stop(n + 2); this.boom(0.35, 60); this.duck(0.25, 0.7); }
   boom(k, d = 0) {
     const i = (k < 0.3 ? 0 : k < 0.7 ? 2 : 4) + (R() * 2 | 0), b = this.B.blast?.[i]; if (!this.ok() || !b) return; const n = this.x.currentTime + Math.min(0.5, d / 5000), g = this.G((0.16 + 0.80 * k) / (1 + d / 900), this.pan(rnd(-0.3, 0.3), this.out)); if (k >= 0.25) g.connect(this.G(0.35, this.send));
     this.src(b, this.Q('lowpass', Math.max(700, 16000 / (1 + d / 350)), 0.5, g), { rate: rnd(0.9, 1.1), at: n }); if (k > 0.3) this.duck(0.5 * k / (1 + d / 900), 1.2 * k + 0.4, n);
@@ -51,6 +53,14 @@ export class Sound {
   // Гром считается по форме самой молнии: seg - отрезки канала относительно игрока, r - вектор вправо
   thunder(seg, r) { if (!this.ok()) return; this.jobs.set(++this.id, this.x.currentTime); this.w.postMessage({ id: this.id, sr: 32000, seg, r }, [seg.buffer]); }
   roll(b, { i, d }) { const t = this.jobs.get(i); this.jobs.delete(i); if (!this.on) return; const at = Math.max(this.x.currentTime, t + d / 340), v = 2.6 / (1 + d / 600); this.last = -1; this.src(b, this.G(v, this.sky), { at }); this.lastThunder = { d, v, at }; if (d < 2500) this.duck(0.65 * (1 - d / 2500), 3, at); }
+  // Время назад: колокола, выстрелы и само эхо собора звучат задом наперёд
+  flip(b) { const M = this.flips ||= new Map(); if (!M.has(b)) { const o = this.x.createBuffer(b.numberOfChannels, b.length, b.sampleRate); for (let i = 0; i < b.numberOfChannels; i++) o.copyToChannel(b.getChannelData(i).slice().reverse(), i); M.set(b, o); } return M.get(b); }
+  reverse(v) {
+    this.rev = v; const x = this.x; if (!x) return; const old = this.busM; this.busM = this.Q('highshelf', 3500, 0.7, this.mus); this.busM.gain.value = v ? 0 : -3; try { old.disconnect(); } catch { /* уже отключён */ } this.at = 0;
+    if (this.hall) { let h = this.hall; if (v) { if (!this.hallR) { this.hallR = x.createConvolver(); this.hallR.buffer = this.flip(this.hall.buffer); this.hallR.connect(this.hallG); } h = this.hallR; } this.busM.connect(h); }
+    const b = this.B.blast?.[4]; if (b && this.ok()) this.src(v ? this.flip(b) : b, this.G(0.7, this.out), {});
+  }
+  suck() { const b = this.B.blast?.[2]; if (b && this.ok()) this.src(this.flip(b), this.G(0.4, this.out), {}); }
   click() { this.ping(660, 0.05, 0.12, null); }
   arrive() { [392, 523.25, 783.99].forEach((f, i) => setTimeout(() => this.ping(f, 0.07, 1.6), i * 140)); }
   light() { if (!this.x || !this.on) return; const x = this.x, o = x.createOscillator(), g = x.createGain(), n = x.currentTime; o.frequency.setValueAtTime(150, n); o.frequency.exponentialRampToValueAtTime(28, n + 1.1); g.gain.setValueAtTime(0.5, n); g.gain.exponentialRampToValueAtTime(1e-3, n + 1.4); o.connect(g); g.connect(this.out); o.start(); o.stop(n + 1.5); }
@@ -62,7 +72,7 @@ export class Sound {
   }
   // Голос хора: ближайшая готовая нота, подтянутая до нужной высоты
   sing(m, v, at, up, hold, dn) {
-    const c = this.B.choir; let i = -1; NOTES.forEach((q, j) => { if (c[j] && (i < 0 || Math.abs(q - m) < Math.abs(NOTES[i] - m))) i = j; }); if (i < 0 || Math.abs(NOTES[i] - m) > 7) return;
+    const c = this.B.choir; let i = -1; if (this.rev) { up += dn * 0.8; dn = 0.25; } NOTES.forEach((q, j) => { if (c[j] && (i < 0 || Math.abs(q - m) < Math.abs(NOTES[i] - m))) i = j; }); if (i < 0 || Math.abs(NOTES[i] - m) > 7) return;
     const g = this.G(0, this.pan(rnd(-0.45, 0.45), this.busM)), e = at + up + hold; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v * 0.55, at + up * 0.55); g.gain.linearRampToValueAtTime(v, at + up); g.gain.setValueAtTime(v, e); g.gain.setTargetAtTime(0, e, dn / 4); this.src(c[i], g, { loop: true, rate: 2 ** ((m - NOTES[i]) / 12), at, off: R() * 8 }).stop(e + dn * 1.6);
   }
   compose(n, key) {
@@ -70,7 +80,7 @@ export class Sound {
     c.forEach((m, i) => { if (i) this.sing(m < 43 ? m + 12 : m, [0, 0.75, 0.7, 0.62, 0.55, 0.5, 0.42][i], at + rnd(0, 1.4), rnd(3, 4.5), T - 4, 6); });
     { const f = 440 * 2 ** ((c[0] - 69) / 12), g = this.G(0, this.busM); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.17, at + 4); g.gain.setValueAtTime(0.17, at + T - 1); g.gain.setTargetAtTime(0, at + T - 1, 1.6); for (const [k, d] of [[1, 0], [2, 4], [2, -5]]) { const o = this.osc(k > 1 ? 'triangle' : 'sine', f * k, k > 1 ? this.G(0.35, g) : g, d); o.stop(at + T + 8); } } // мягкий бас
     if (R() < 0.6) { let t = at + rnd(3, 5); const hi = c.slice(3).map(m => m + 12).filter(m => m >= 74 && m <= 87); for (let k = 2 + R() * 3 | 0, m = R() * hi.length | 0; k-- && t < at + T - 1; m = clamp(m + (R() < 0.5 ? -1 : 1), 0, hi.length - 1)) { const L = rnd(1.4, 2.6); this.sing(hi[m], 0.36, t, 0.8, L, 2.6); t += L + 0.7; } } // одинокий высокий голос
-    const b = this.B.bell?.[0]; if (b) for (let t = at + rnd(0.5, 3), k = 0; t < at + T; t += k ? rnd(0.24, 0.42) : rnd(2.5, 5), k = k ? k - 1 : R() * 4 | 0) { const m = c[3 + R() * 4 | 0] + 12, g = this.G(rnd(0.05, 0.13), this.pan(rnd(-0.8, 0.8), this.busM)); this.src(b, g, { rate: 2 ** ((m - 72) / 12), at: t }); }
+    const b = this.B.bell?.[0]; if (b) for (let t = at + rnd(0.5, 3), k = 0; t < at + T; t += k ? rnd(0.24, 0.42) : rnd(2.5, 5), k = k ? k - 1 : R() * 4 | 0) { const m = c[3 + R() * 4 | 0] + 12, g = this.G(rnd(0.05, 0.13) * (this.rev ? 2 : 1), this.pan(rnd(-0.8, 0.8), this.busM)); this.src(this.rev ? this.flip(b) : b, g, { rate: 2 ** ((m - 72) / 12), at: t }); }
   }
   // s: power, v, air 0..1, cave, chord - тональность, sea - доля воды вокруг, coast - близость берега, h - высота над морем
   update(s) {

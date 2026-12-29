@@ -27,10 +27,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070c;color:#eef2f6;
 #hud b i.s{font-size:25px}
 #hud b i u{display:inline-block;width:.56em;text-align:center;text-decoration:none}
 #hud b small{font-size:16px;margin-left:7px}
-#hud div>span{display:block;width:122px;text-align:right;font-size:13px;opacity:.8;white-space:nowrap}
+#hud em{font-style:normal}#hud div>span{display:block;width:122px;text-align:right;font-size:13px;opacity:.8;white-space:nowrap}
 .lb{font-variant-numeric:tabular-nums}
 #help{right:max(28px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));font-size:14px;line-height:1.65;text-align:right;transition:opacity .8s}
 #help.off,#toast.off{opacity:0}
+#shd b{color:#9fdcff}#shd.low b{color:#ff7a5c}
+#fade{position:fixed;inset:0;background:#05070c;opacity:0;pointer-events:none;transition:opacity .6s}#fade.on{opacity:1}#fade.wh{background:#fff}
+#yr{position:fixed;left:0;right:0;top:max(24px,env(safe-area-inset-top));text-align:center;font-size:30px;font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 5px #000b;display:none}.inv #yr{display:block}.halt #yr{visibility:hidden}
+.inv #hud,.inv #yr,.inv #toast,.inv #pop,.inv #aim,.inv #help{filter:invert(1)}.inv #lbs,.inv #gy,.inv #akill,.inv #kill{display:none!important}.inv #hud>div:nth-child(2){display:none}
 #toast{top:16%;left:0;right:0;text-align:center;font-size:24px;transition:opacity .8s;padding:0 24px}
 #toast small{display:block;font-size:15px;opacity:.85;margin-top:4px}
 #by{position:fixed;left:max(28px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));font-size:14px;line-height:1.5;text-shadow:0 1px 3px #000,0 0 12px #000;display:none;z-index:1}
@@ -59,7 +63,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070c;color:#eef2f6;
 #alert.on b{animation:al .62s steps(2,jump-none) 5}
 @keyframes al{from{opacity:.25}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){#alert.on b{animation:none}}
-#race{position:fixed;left:max(28px,env(safe-area-inset-left));top:max(22px,env(safe-area-inset-top));display:flex;gap:22px;pointer-events:none;text-shadow:0 1px 5px #000b;font-variant-numeric:tabular-nums;z-index:1}
+#race{position:fixed;left:calc(max(24px,env(safe-area-inset-left)) + 150px);top:max(22px,env(safe-area-inset-top));display:flex;gap:22px;pointer-events:none;text-shadow:0 1px 5px #000b;font-variant-numeric:tabular-nums;z-index:1}
 #race[hidden]{display:none}
 #race b{display:block;font-weight:400;font-size:30px;line-height:34px;white-space:nowrap;min-width:52px}
 #race span{font-size:13px;opacity:.85}
@@ -72,10 +76,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070c;color:#eef2f6;
 .pad #race,.pad #pop{display:none}
 #land{position:fixed;left:50%;bottom:max(17%,120px);transform:translateX(-50%);font-size:20px;padding:12px 24px;border-color:#ffc27a;color:#ffd9a8;z-index:1}
 #land[hidden],.pad #land,.pad #alert{display:none}
-#pause{position:fixed;inset:0;z-index:3;background:#05080eea;overflow-y:auto;padding:max(84px,calc(env(safe-area-inset-top) + 84px)) max(28px,env(safe-area-inset-right)) 32px max(28px,env(safe-area-inset-left));box-sizing:border-box}
+#pause{position:fixed;inset:0;z-index:3;background:#05080ef2;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 max(28px,env(safe-area-inset-right)) 32px max(28px,env(safe-area-inset-left));box-sizing:border-box}
 #pause[hidden]{display:none}
 #pause>div{max-width:980px;margin:0 auto}
-#pause h1{font-size:34px;font-weight:400;margin:0 0 18px;line-height:1.1}
+#pause h1{font-size:30px;font-weight:400;margin:0;line-height:1.1}
 #pause h2{font-size:16px;font-weight:600;color:#ffc27a;margin:0 0 6px}
 #pause section{break-inside:avoid;margin:0 0 22px}
 #pause .g{columns:3 260px;column-gap:36px}
@@ -83,17 +87,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05070c;color:#eef2f6;
 #pause dt{white-space:nowrap;color:#ffe3bf}
 #pause dd{margin:0;color:#c3cfda}
 #pause p{margin:0;font-size:15px;line-height:1.5;color:#c3cfda;max-width:62ch}
-#res{margin:4px 0 28px;min-width:180px}
+#res{min-width:150px}
 .halt #btns,.halt #hud,.halt #help,.halt #toast,.halt #touch,.halt #lbs,.halt #gy,.halt #aim,.halt #land,.halt #go,.halt #by,.halt #race,.halt #alert,.halt #ruin,.halt #pop{visibility:hidden}
-#set{position:fixed;right:max(28px,env(safe-area-inset-right));top:calc(max(22px,env(safe-area-inset-top)) + 52px);width:270px;max-width:calc(100% - 40px);box-sizing:border-box;background:#0c131cf2;border:1px solid #6f8396;border-radius:4px;padding:16px;z-index:3}
-#set[hidden]{display:none}
-#set h2{font-size:16px;font-weight:600;margin:0 0 8px}
-#set p{margin:8px 0 14px;font-size:14px;line-height:1.4;color:#c3cfda}
+#set{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:20px 28px;margin:0 0 26px;padding:0 0 24px;border-bottom:1px solid #6f839655}
 #set div{display:flex;flex-wrap:wrap;gap:6px}
+#set p{margin:8px 0 0;font-size:14px;line-height:1.4}
 #set button[aria-pressed=true]{border-color:#ffc27a;color:#ffd9a8}
-#set button.w{width:100%;margin-top:6px}
-#mus{min-width:92px}#snd{min-width:112px}
-#btns{position:fixed;right:max(28px,env(safe-area-inset-right));top:max(22px,env(safe-area-inset-top));display:flex;gap:8px;z-index:3}
+#set button.w{width:100%;text-align:left}
+#pause header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;background:#05080e;padding:max(18px,env(safe-area-inset-top)) 0 14px;margin:0 0 12px}
+#btns{position:fixed;right:max(28px,env(safe-area-inset-right));top:max(22px,env(safe-area-inset-top));display:flex;gap:8px;z-index:1}
 button{font:inherit;font-size:15px;color:inherit;background:#0c131ccc;border:1px solid #6f8396;border-radius:4px;padding:9px 16px;cursor:pointer}
 button:hover{background:#1c2a39}
 button:focus-visible{outline:2px solid #ffc27a;outline-offset:2px}
@@ -121,22 +123,53 @@ button.go:hover{background:#ffd49f}
 #mp h2{font-size:15px;font-weight:600;color:#ffc27a;margin:14px 0 2px;width:100%}
 #mp button.mis{border-color:#5fd8ff;color:#c9f3ff}#mp button.tab{background:none;border-color:#ffc27a66;color:#ffd9a8;margin:0 0 12px}#mp.many button.tab{width:100%;margin:0}
 #mp.all{width:330px;max-height:calc(100% - 110px);overflow-y:auto;pointer-events:auto;scrollbar-width:thin;scrollbar-color:#5b6f82 transparent;padding-right:8px;touch-action:pan-y}#mp.all button small{display:block;font-size:13px;line-height:1.35;opacity:.72;white-space:normal}
+#aim svg{position:absolute;left:-25px;top:-25px;width:48px;height:48px;transform:rotate(-90deg);opacity:0}#aim circle{fill:none;stroke:#7dffd0;stroke-width:2.5;stroke-dasharray:132;stroke-dashoffset:calc(132*(1 - var(--k,0)))}#aim.lk svg{opacity:1}#aim span{position:absolute;top:30px;left:-90px;width:180px;text-align:center;font-size:12px;font-weight:600;color:#7dffd0;text-shadow:0 1px 3px #000}
 #aim{position:fixed;left:0;top:0;pointer-events:none;transition:opacity .4s;opacity:0}
 #aim i{position:absolute;left:-17px;top:-17px;width:32px;height:32px;border:1px solid #bfe6ffb0;border-radius:50%;clip-path:polygon(0 0,34% 0,34% 100%,66% 100%,66% 0,100% 0,100% 100%,0 100%)}
 #aim i+i{left:-2px;top:-2px;width:3px;height:3px;border:0;background:#bfe6ff;clip-path:none}
 #load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:18px;line-height:1.5;background:#05070c;z-index:4}
-#touch{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:none;gap:10px;align-items:flex-end;touch-action:none}
-#touch button{min-width:84px;min-height:56px;touch-action:none}
-#touch button.dn{background:#ffc27a;color:#1c1206}
+#nav{position:fixed;left:max(24px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));display:flex;gap:10px;z-index:1}
+.ic{width:56px;height:56px;padding:0;border:0;border-radius:50%;background:#0a141b73;color:#cfeee6;opacity:.8;flex:none;transition:opacity .2s}
+.ic:hover{background:#1c2a39b0;opacity:1}
+.ic svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.4}
+.ic .st{fill:currentColor;stroke:none}.ic .sw{fill:#7fe8d033;stroke:none}.ic .no{display:none;stroke:#ff9d8a;stroke-width:2}
+.ic text{fill:#fff;stroke:#071018;stroke-width:3.5;paint-order:stroke;font-size:13px;font-weight:700;text-anchor:middle;letter-spacing:.3px}#tr text{font-size:11.5px}
+#tr[aria-pressed=false]{opacity:.5}#tr[aria-pressed=false] .no{display:block}
+#cfg svg{width:32px;height:32px;margin:12px}
+#btns{align-items:center}
+#mx{position:absolute;right:max(24px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));background:#0c131c}
+.halt #nav{visibility:hidden}
+#touch{display:none}
+#touch>div{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));display:grid;gap:8px;--b:clamp(62px,19vmin,88px);pointer-events:none}
+#tL{left:max(14px,env(safe-area-inset-left))}#tR{right:max(14px,env(safe-area-inset-right));grid-template-columns:var(--b) var(--b)}
+#touch button{pointer-events:auto;touch-action:none;width:var(--b);height:var(--b);padding:0;border:0;background:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+#touch #tf,#touch #tm{height:calc(var(--b)*.78)}
+#touch svg{display:block;width:100%;height:100%;overflow:visible}
+#touch .fr{fill:#2a333b66;stroke:#c3ced6a0;stroke-width:1.5}#touch .ch{fill:#dbe3e9b0}
+#touch text{fill:#eef2f6d0;font-size:17px;font-weight:700;text-anchor:middle;letter-spacing:.5px}
+#touch .dn .fr{fill:#ffc27a66;stroke:#ffd9a8}#touch .dn .ch{fill:#fff}
 #err{position:fixed;inset:0;display:none;place-content:center;text-align:center;font-size:18px;padding:24px}
-@media (pointer:coarse){#race{top:auto;left:0;right:0;justify-content:center;top:calc(max(20px,env(safe-area-inset-top)) + 104px);gap:16px}#race b{font-size:22px;line-height:26px;min-width:40px}#touch{display:flex}#map.on~#touch{display:none}#btns{gap:6px;flex-wrap:wrap;justify-content:flex-end;left:20px}#help{bottom:100px}#help .k{display:none}#hud b{font-size:24px}#hud b i{width:92px}#hud b i.s{font-size:19px}#hud b small{font-size:13px;margin-left:5px}#hud div>span{width:92px}#hud>div{width:128px}#hud{gap:6px;left:max(8px,env(safe-area-inset-left))}#touch{left:20px;justify-content:flex-end;gap:8px}#touch{flex-wrap:wrap}#touch u{flex:0 0 100%;height:0}#touch button{flex:0 1 calc(25% - 6px);max-width:96px;white-space:nowrap;font-size:14px;min-width:0;padding-left:6px;padding-right:6px}}
-@media (max-width:699px){#mp{top:118px;left:20px;right:20px;width:auto;max-width:none;display:flex;flex-wrap:wrap;gap:8px}#mp h1,#mp p{width:100%;margin:0}#mp button{width:auto;margin:0}#mp button.tab{width:100%;margin:0}#mp.all{display:block;width:auto;max-height:calc(100% - 140px)}#mp.all~#mh{display:none}#mp.all button{width:100%;margin-top:8px}}
-@media (pointer:coarse) and (orientation:portrait){#hud{bottom:162px}#help{bottom:290px}#race:not([hidden])~#toast{top:226px}#race:not([hidden])~#pop{top:40%}#land{bottom:300px}#land:not([hidden])~#help{display:none}}
-@media (pointer:coarse){#race:not([hidden])~#help{display:none}}
-@media (pointer:coarse) and (orientation:landscape){#hud{bottom:auto;top:66px}#race{left:auto;right:20px;top:66px}#race:not([hidden])~#toast{top:47%}#race:not([hidden])~#pop{top:64%}#touch u{display:none}#touch{flex-wrap:nowrap;gap:6px}#touch button{flex:1 1 0;max-width:104px;font-size:13px;padding-left:4px;padding-right:4px}#help{bottom:84px}}
-@media (pointer:fine) and (max-width:1040px){#race{top:78px}#race:not([hidden])~#help{display:none}}
+@media (max-width:699px){#mp{top:74px;left:20px;right:20px;width:auto;max-width:none;display:flex;flex-wrap:wrap;gap:8px}#mp h1,#mp p{width:100%;margin:0}#mp button{width:auto;margin:0}#mp button.tab{width:100%;margin:0}#mp.all{display:block;width:auto;max-height:calc(100% - 96px)}#mp.all~#mh{display:none}#mp.all button{width:100%;margin-top:8px}}
+@media (pointer:coarse){
+.kb{display:none!important}
+#nav{left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top))}#btns,#mx{right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top))}.ic{width:48px;height:48px}#nav{gap:8px}#cfg svg{width:28px;height:28px;margin:10px}
+#btns #stop{font-size:13px;padding:8px 10px}
+#touch{display:block}#help{display:none}#yr{font-size:18px;top:calc(var(--msg) - 26px)}.inv #toast{top:calc(var(--msg) + 6px)}.inv #pop{top:calc(var(--msg) + 52px)}#shd:not([hidden])~#kill{display:none}
+#hud{bottom:auto;flex-wrap:nowrap;gap:4px;max-width:none;left:max(12px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 54px)}#hud>div{width:86px}
+#hud b{font-size:18px;height:21px;line-height:21px}#hud b i{width:auto;text-align:left}#hud b i.s{font-size:15px}#hud b small{font-size:11px;margin-left:3px}#hud div>span{width:auto;text-align:left;font-size:11px}
+body{--msg:calc(max(10px,env(safe-area-inset-top)) + 98px)}
+#toast,#ruin,#alert,#pop{top:var(--msg);padding:0 16px;box-sizing:border-box}
+#toast{font-size:14px;line-height:1.3}#toast small{font-size:12px;margin-top:1px}
+#ruin b,#ruin i,#alert,#pop b{font-size:15px;line-height:1.25;text-transform:none}#ruin p,#alert small,#pop span{font-size:12px;margin:2px 0 0}#pop b{font-size:16px}
+#race{left:0;right:0;justify-content:center;gap:16px;top:var(--msg)}#race b{font-size:18px;line-height:21px;min-width:36px}#race span{font-size:11px}
+#race:not([hidden])~#toast,#race:not([hidden])~#ruin,#race:not([hidden])~#alert{top:calc(var(--msg) + 42px)}#race:not([hidden])~#pop{top:calc(var(--msg) + 80px)}
+#land{font-size:14px;padding:10px 16px;white-space:nowrap;bottom:max(16px,env(safe-area-inset-bottom))}
+}
+@media (pointer:coarse) and (orientation:portrait){#land{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 190px)}}
+@media (pointer:coarse) and (orientation:landscape){#hud{left:calc(max(12px,env(safe-area-inset-left)) + 116px);top:max(12px,env(safe-area-inset-top))}body{--msg:calc(max(10px,env(safe-area-inset-top)) + 48px)}#btns{flex-direction:column-reverse;align-items:flex-end}#toast,#ruin,#alert,#pop{padding:0 130px}#mp,#mp.many,#mp.all{width:290px;top:10px;box-sizing:border-box;max-height:calc(100% - 20px);overflow-y:auto;pointer-events:auto;touch-action:pan-y;padding-right:8px;scrollbar-width:thin;scrollbar-color:#5b6f82 transparent}#mh{left:calc(max(28px,env(safe-area-inset-left)) + 310px);font-size:11px;bottom:12px}}
+@media (pointer:fine){.tc{display:none!important}}
+@media (pointer:fine) and (max-width:1040px){#race{top:84px;left:28px}#race:not([hidden])~#help{display:none}}
 @media (pointer:fine) and (max-width:900px){#help{bottom:110px}}
-@media (pointer:fine){#help .f{display:none}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -145,31 +178,40 @@ button.go:hover{background:#ffd49f}
 <div id="lbs"></div>
 <div id="race" hidden><div><b id="r1"></b><span id="r1n">ring</span></div><div><b id="r2"></b><span id="r2n">points</span></div><div><b id="r3"></b><span id="r3n">combo</span></div><div><b id="r4"></b><span>time</span></div></div>
 <div id="pop"><b></b><span></span></div>
-<div id="hud"><div><b id="spd"></b><span>speed</span></div><div><b id="alt"></b><span id="altn"></span></div><div id="akill"><b id="an"></b><span>aliens destroyed</span></div><div id="kill" hidden><b id="kn"></b><span>asteroids destroyed</span></div></div>
+<div id="hud"><div><b id="spd"></b><span>speed</span></div><div><b id="alt"></b><span id="altn"></span></div><div id="akill"><b id="an"></b><span>aliens<em class="kb"> destroyed</em></span></div><div id="shd" hidden><b id="sh"></b><span>shield</span></div><div id="kill" hidden><b id="kn"></b><span>asteroids<em class="kb"> destroyed</em></span></div></div>
 <canvas id="gy" aria-hidden="true"></canvas>
 <div id="ruin" role="status"><b>You just destroyed a priceless piece of human heritage</b><i>Congratulations!</i><p></p></div>
 <div id="alert" role="alert"><b>Alien attack alert!</b><small></small></div>
 <button id="land" hidden></button>
-<div id="aim"><i></i><i></i></div>
+<div id="fade"></div>
+<div id="yr"></div>
+<div id="aim"><i></i><i></i><svg viewBox="-24 -24 48 48" aria-hidden="true"><circle r="21"/></svg><span></span></div>
 <div id="help">
-<div class="k">Hold the mouse button and drag, or WASD / arrows: steer (up dives, down climbs)<br>Shift: accelerate, Space: brake, PgUp and PgDn: roll the ship<br>F or right mouse button: fire, M: star map, L: land at the base<br>Esc: pause and all controls, H: hide this help</div>
-<div class="f">Drag your finger to steer<br>Use the buttons below to fire, brake and accelerate</div>
+<div class="k">Hold the mouse button and drag, or WASD / arrows: steer (up dives, down climbs)<br>Shift: accelerate (hold a target in the sight to fly to it), Space: brake, PgUp and PgDn: roll the ship<br>F or right mouse button: fire, G: missile, middle button: look around the ship<br>M: star map, L: land near the base, Esc: settings and all controls, H: hide this help</div>
 </div>
 <div id="toast" class="off"></div>
 <div id="go"><b class="k">Press any key to launch</b><b class="f">Tap to launch</b><span>Tibesti Launch Base, Earth</span></div>
 <div id="by">© Eugene Fedyanin 2026 / 2027<br><a href="mailto:fedyanin.e@gmail.com">fedyanin.e@gmail.com</a></div>
-<div id="btns"><button id="stop" hidden>Autopilot off</button><button id="ins" hidden>Install</button><button id="mus"></button><button id="snd"></button><button id="pb">Pause</button><button id="cfg" aria-expanded="false">Settings</button><button id="mb">Star map</button></div>
-<div id="set" hidden><h2>Graphics</h2><div><button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button><button data-q="ultra">Ultra</button></div><p>Changing the quality restarts the flight from the launch pad. Ultra needs a strong graphics card.</p><h2>Controls</h2><button class="w" id="inv"></button><p></p><h2>Enemies</h2><button class="w" id="foe"></button><p></p><h2>Weather</h2><button class="w" id="wx"></button><button class="w" id="done">Close</button></div>
-<div id="map"><canvas id="mc"></canvas><div id="mp"></div><div id="mh">Drag to rotate the map, scroll or pinch to zoom. Cross the dotted edge and you come out on the other side<br>Planet maps: Solar System Scope (CC BY 4.0), NASA, Terrain Tiles; surface textures: Poly Haven<br>© Eugene Fedyanin 2026 / 2027, <a href="mailto:fedyanin.e@gmail.com">fedyanin.e@gmail.com</a></div></div>
-<div id="touch"><button id="tl">Roll left</button><button id="te">Roll right</button><button id="tr">Radar</button><u></u><button id="tc">Camera</button><button id="ts">Brake</button><button id="tf">Fire</button><button id="tb">Boost</button></div>
-<div id="pause" role="dialog" aria-label="Pause" hidden><div><h1>Pause</h1><button id="res" class="go">Resume</button><div class="g">
-<section><h2>Flying</h2><dl><dt>Up / W</dt><dd>nose down</dd><dt>Down / S</dt><dd>nose up</dd><dt>Left, Right / A, D</dt><dd>turn</dd><dt>PgUp, PgDn / Q, E</dt><dd>roll the ship</dd><dt>Shift</dt><dd>accelerate. The ship never speeds up on its own: release and it holds the speed</dd><dt>Space</dt><dd>brake, in space down to a full stop</dd><dt>Mouse drag</dt><dd>steer with the left button held</dd><dt>I</dt><dd>swap up and down</dd></dl></section>
-<section><h2>Finding your way</h2><dl><dt>M</dt><dd>star map. Pick a star, a planet or a sight and the autopilot takes you there</dd><dt>L</dt><dd>land at the launch base when it is close, join or leave a race, start the game on Zoom</dd><dt>R</dt><dd>radar on or off. It always names the nearest sight, planet and star</dd></dl></section>
+<div id="nav"><button id="mb" class="ic" aria-label="Star map" title="Star map (M)"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><g opacity=".5"><ellipse cx="26" cy="26" rx="11" ry="24"/><path d="M5 15h42M5 37h42"/></g><g class="st"><path d="M26 6l1.3 3.2 3.2 1.3-3.2 1.3L26 15l-1.3-3.2-3.2-1.3 3.2-1.3zM39 37.500l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1z"/><circle cx="13" cy="13.5" r="1.4"/><circle cx="38" cy="12.5" r="1.1"/><circle cx="20" cy="42" r="1.3"/><circle cx="10" cy="38" r="1"/></g><text x="26" y="30.5">MAP</text></svg></button><button id="tr" class="ic" aria-label="Radar" title="Radar on or off (R)"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><circle cx="26" cy="26" r="15" opacity=".45"/><path d="M26 2v8M26 42v8M2 26h5M45 26h5" opacity=".7"/><path class="sw" d="M26 26L26 2A24 24 0 0 1 43 9z"/><g class="st"><circle cx="15" cy="14" r="1.8"/><circle cx="35" cy="40" r="1.8"/></g><text x="26" y="30">RADAR</text><path class="no" d="M9 9l34 34"/></svg></button></div>
+<div id="btns"><button id="stop" hidden>Autopilot off</button><button id="cfg" class="ic" aria-label="Settings and pause" title="Settings and pause (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2h3.400l.5 2.7 2 .8 2.3-1.5 2.4 2.4-1.5 2.3.8 2 2.8.6v3.400l-2.8.5-.8 2 1.5 2.3-2.4 2.4-2.3-1.5-2 .8-.5 2.800h-3.400l-.5-2.8-2-.8-2.3 1.5-2.4-2.4 1.5-2.3-.8-2L1 14.700v-3.400l2.8-.6.8-2-1.5-2.3 2.4-2.4 2.3 1.5 2-.8z" transform="translate(.6 0) scale(.95)"/><circle cx="12" cy="12" r="3.6"/></svg></button></div>
+<div id="map"><canvas id="mc"></canvas><div id="mp"></div><button id="mx">Close map</button><div id="mh">Drag to rotate the map, scroll or pinch to zoom. Cross the dotted edge and you come out on the other side<br>Planet maps: Solar System Scope (CC BY 4.0), NASA, Terrain Tiles; surface textures: Poly Haven<br>© Eugene Fedyanin 2026 / 2027, <a href="mailto:fedyanin.e@gmail.com">fedyanin.e@gmail.com</a></div></div>
+<div id="touch"><div id="tL"><button id="tb" aria-label="Faster"><svg viewBox="0 0 80 80" aria-hidden="true"><g transform="rotate(0 40 40)"><path class="fr" d="M14 3h52l11 11v52l-11 11H14L3 66V14z"/><path class="ch" d="M40 19L62 41H50L40 31 30 41H18z"/><path class="ch" opacity=".5" d="M40 39L62 61H50L40 51 30 61H18z"/></g></svg></button><button id="ts" aria-label="Slower"><svg viewBox="0 0 80 80" aria-hidden="true"><g transform="rotate(180 40 40)"><path class="fr" d="M14 3h52l11 11v52l-11 11H14L3 66V14z"/><path class="ch" d="M40 19L62 41H50L40 31 30 41H18z"/><path class="ch" opacity=".5" d="M40 39L62 61H50L40 51 30 61H18z"/></g></svg></button></div><div id="tR"><button id="tf" aria-label="Fire"><svg viewBox="0 0 100 78" aria-hidden="true"><path class="fr" d="M2 76A98 72 0 0 1 98 4V44A44 32 0 0 0 54 76z"/><text x="50" y="45">FIRE</text></svg></button><button id="tm" aria-label="Missile"><svg viewBox="0 0 100 78" aria-hidden="true"><path class="fr" d="M98 76A98 72 0 0 0 2 4V44A44 32 0 0 1 46 76z"/><text x="43" y="41" style="font-size:14.5px">MISSILE</text><text id="mn" x="38" y="57" style="font-size:11px">●●●●</text></svg></button><button id="tl" aria-label="Turn left"><svg viewBox="0 0 80 80" aria-hidden="true"><g transform="rotate(-90 40 40)"><path class="fr" d="M14 3h52l11 11v52l-11 11H14L3 66V14z"/><path class="ch" d="M40 19L62 41H50L40 31 30 41H18z"/><path class="ch" opacity=".5" d="M40 39L62 61H50L40 51 30 61H18z"/></g></svg></button><button id="te" aria-label="Turn right"><svg viewBox="0 0 80 80" aria-hidden="true"><g transform="rotate(90 40 40)"><path class="fr" d="M14 3h52l11 11v52l-11 11H14L3 66V14z"/><path class="ch" d="M40 19L62 41H50L40 31 30 41H18z"/><path class="ch" opacity=".5" d="M40 39L62 61H50L40 51 30 61H18z"/></g></svg></button></div></div>
+<div id="pause" role="dialog" aria-label="Settings and controls" hidden><div><header><h1>Settings</h1><button id="res" class="go">Resume</button></header>
+<div id="set">
+<section><h2>Sound</h2><div><button id="mus"></button><button id="snd"></button></div></section>
+<section><h2>Flight</h2><div><button class="w" id="inv"></button><button class="w tc" id="tilt"></button><button class="w" id="tc"></button></div><p class="tc" id="tiltn"></p></section>
+<section><h2>World</h2><div><button class="w" id="foe"></button><button class="w" id="cld"></button><button class="w" id="wx"></button></div></section>
+<section><h2>Graphics</h2><div><button data-q="auto">Auto</button><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button><button data-q="ultra">Ultra</button><button class="w" id="blr"></button></div><p>A new quality restarts the flight from the launch pad.<span class="kb"> Ultra needs a strong graphics card.</span></p></section>
+<section id="ins" hidden><h2>App</h2><button>Install the game</button></section>
+</div>
+<div class="g">
+<section class="tc"><h2>Controls</h2><dl><dt>Drag</dt><dd>steer, anywhere on the screen</dd><dt>Left arrows</dt><dd>up is faster, down is slower. The ship holds the speed when you let go</dd><dt>Right arrows</dt><dd>turn left and right</dd><dt>FIRE</dt><dd>hold to shoot</dd><dt>MISSILE</dt><dd>finds the target ahead by itself. Four on board, a new one every five seconds</dd><dt>Target lock</dt><dd>hold a place in the sight while speeding up: the ship flies there and stops</dd><dt>Tilt</dt><dd>switch it on above, then lean the phone like a steering wheel and tip it to dive or climb</dd><dt>MAP</dt><dd>pick a star, a planet or a sight and the autopilot takes you there</dd><dt>RADAR</dt><dd>show or hide the radar</dd></dl></section>
+<section class="kb"><h2>Flying</h2><dl><dt>Up / W</dt><dd>nose down</dd><dt>Down / S</dt><dd>nose up</dd><dt>Left, Right / A, D</dt><dd>turn</dd><dt>PgUp, PgDn / Q, E</dt><dd>roll the ship</dd><dt>Shift</dt><dd>accelerate. The ship never speeds up on its own: release and it holds the speed</dd><dt>Space</dt><dd>brake, in space down to a full stop</dd><dt>Mouse drag</dt><dd>steer with the left button held</dd><dt>Middle button</dt><dd>hold and move to look around the ship</dd><dt>I</dt><dd>swap up and down</dd></dl></section>
+<section class="kb"><h2>Finding your way</h2><dl><dt>M</dt><dd>star map. Pick a star, a planet or a sight and the autopilot takes you there. Hecate is a black hole: fly into it and see</dd><dt>L</dt><dd>land at the launch base within 8 km, join or leave a race, start the game on Zoom</dd><dt>R</dt><dd>radar on or off. It always names the nearest sight, planet and star</dd></dl></section>
 <section><h2>Radar</h2><p>The centre is dead ahead, the edge is behind you. Square: a sight. Dot: a planet. Star: a star. Red diamonds: raiders. Orange ring: your destination. A red glow at the top means you were hit from the front, at the bottom from behind.</p></section>
-<section><h2>Fighting</h2><dl><dt>F, right mouse</dt><dd>fire. Aim roughly, the guns help a little</dd></dl><p>Everything breaks: rocks, bones, houses, pillars, even the launch base. It all comes back in two minutes, or at once when you choose the place on the map.</p></section>
-<section><h2>Missions</h2><p>Star map, Missions. Mars: fly through 50 rings, red is the start and green is the finish. Io: rings and targets to shoot. Moon: a three-lap race next to the Tycho crater. Planet Zoom: an old arcade game at full size. Fly to the station, press L, pass between the pylons and reach the city. To quit, keep climbing for three seconds.</p></section>
-<section><h2>Screen and sound</h2><dl><dt>C</dt><dd>camera</dd><dt>B</dt><dd>music</dd><dt>N</dt><dd>sound effects</dd><dt>H</dt><dd>short help</dd><dt>Esc</dt><dd>pause and back</dd></dl></section>
-<section><h2>On a phone</h2><p>Drag a finger anywhere to steer. The buttons at the bottom fire, brake, boost, roll and switch the camera and the radar. A second finger on the screen also accelerates.</p></section>
+<section><h2>Fighting</h2><dl class="kb"><dt>F, right mouse</dt><dd>fire. Aim roughly, the guns help a little</dd><dt>G</dt><dd>missile, finds the target ahead by itself. Four on board, a new one every five seconds</dd><dt>Hold Shift</dt><dd>with a place in the sight: the ship locks on, flies there and stops</dd></dl><p>Everything breaks: rocks, bones, houses, pillars, even the launch base. It all comes back in two minutes, or at once when you choose the place on the map.</p><h2 style="margin-top:16px">Staying alive</h2><p>Hit the ground, a mountain or a star at speed and the ship explodes. Raiders, asteroids, buildings and other objects knock the shield down in jumps. At zero it is over and you start again from the launch base. Leave the shield alone for six seconds and it recovers.</p></section>
+<section><h2>Missions</h2><p>Star map, Missions. Mars: fly through 50 rings, red is the start and green is the finish. Io: rings and targets to shoot. Moon: a three-lap race next to the Tycho crater. Planet Zoom: an old arcade game at full size. Fly to the space station with the giant hologram, <span class="kb">press L</span><span class="tc">tap the start button</span>, pass between the pylons and reach the city. To quit, keep climbing for three seconds.</p></section>
+<section class="kb"><h2>Screen and sound</h2><dl><dt>C</dt><dd>camera</dd><dt>B</dt><dd>music</dd><dt>N</dt><dd>sound effects</dd><dt>H</dt><dd>short help</dd><dt>Esc</dt><dd>settings, pause and back</dd></dl></section>
 </div></div></div>
 <div id="load">Star Flight<br>Loading planet maps <span id="pct">0%</span></div>
 <div id="err"></div>

@@ -12,7 +12,7 @@ const WRECK = { c: new THREE.Color(0.10, 0.10, 0.11), m: 0.45 }; // обломк
 // идут мимо с той же логарифмической псевдоскоростью, что и пыль, иначе их не разглядеть.
 export class Combat {
   constructor(scene, low, sound) {
-    this.sound = sound; this.n = low ? 46 : 96; this.kills = 0; this.shots = 0; this.heat = 0; this.fireT = 0; this.gun = 0; this.shake = 0; this.dens = 0; this.on = []; this.later = []; this.targets = [];
+    this.sound = sound; this.n = low ? 84 : 190; this.kills = 0; this.shots = 0; this.heat = 0; this.fireT = 0; this.gun = 0; this.shake = 0; this.dens = 0; this.on = []; this.later = []; this.targets = [];
     const mat = this.mat = new THREE.MeshStandardMaterial({ map: detail.lum.value, bumpMap: detail.lum.value, bumpScale: 5, roughness: 0.95, metalness: 0.08 }); this.low = low;
     this.kinds = [0, 1, 2, 3].map(i => { const m = new THREE.InstancedMesh(rockGeometry(3 + i, low ? 6 : 11, 0.4), mat, this.n + 1); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.frustumCulled = false; m.count = 0; scene.add(m); return m; });
     this.rocks = Array.from({ length: this.n }, (_, i) => ({ k: i % 4, p: V(), v: V(), ax: V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), a: 0, w: rnd(-0.35, 0.35), r: 8, z: 0, hp: 1, live: false, c: new THREE.Color() })); this.chips = Array.from({ length: low ? 60 : 140 }, () => ({ t: 0, p: V(), v: V(), ax: V(0, 1, 0), a: 0, w: 0, r: 1, k: 0, c: new THREE.Color() })); this.ci = 0;
@@ -28,7 +28,7 @@ export class Combat {
           vec3 c=mix(vec3(0.05,0.045,0.045),vec3(1.5,0.42,0.07),smoothstep(0.30,0.80,k+(n-0.5)*0.7)); c=mix(c,vec3(2.0,1.3,0.6),smoothstep(0.85,1.15,k+(n-0.5)*0.4)); a*=smoothstep(0.0,0.45,k)*0.7; gl_FragColor=vec4(c*a,a*0.85*smoothstep(1.0,0.4,k)); }
         else { float s=pow(1.0-r,2.0)*k; gl_FragColor=vec4(mix(vec3(1.5,0.35,0.06),vec3(1.8,1.4,0.9),k)*s*2.0,0.); }${GLSL_OUT}
       }` })); this.pts.frustumCulled = false; this.pts.renderOrder = 8; scene.add(this.pts);
-    this.q = new THREE.Quaternion(); this.M = new THREE.Matrix4(); this.S = V(); this.dv = V(); this.a = V(); this.b = V(); this.Z = V(0, 0, 1);
+    this.arm(); this.q = new THREE.Quaternion(); this.M = new THREE.Matrix4(); this.S = V(); this.dv = V(); this.a = V(); this.b = V(); this.Z = V(0, 0, 1);
   }
   textures(noise) { this.pts.material.uniforms.t.value = noise; this.mat.map = this.mat.bumpMap = detail.lum.value; this.mat.needsUpdate = true; }
   spawn(o, dir, first) { // новый камень - на границе видимости, чаще впереди
@@ -71,6 +71,7 @@ export class Combat {
       if (D < 400) near++; const k = r.r * Math.max(0.001, r.z) * ss(SPAN, SPAN * 0.86, D), m = this.kinds[r.k]; this.M.compose(this.S.copy(r.p).add(off), this.q.setFromAxisAngle(r.ax, r.a), this.b.setScalar(k)); m.setMatrixAt(cnt[r.k], this.M); m.setColorAt(cnt[r.k]++, r.c);
     }); this.kinds.forEach((m, i) => { m.count = cnt[i]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });
     for (const l of this.later) { l.p.addScaledVector(drift, dt); if ((l.t -= dt) <= 0) this.burst(l.p, l.r, V(), WRECK); } this.later = this.later.filter(l => l.t > 0);
+    this.missiles(o);
     // Огонь
     this.fireT -= dt; if (o.firing && this.fireT <= 0 && o.canFire) { this.fireT = 0.13; this.fire(o.flyer, o.ship, o.f, drift); } let nb = 0;
     for (const b of this.bolts) if (b.t > 0) {
@@ -83,6 +84,34 @@ export class Combat {
     let nc = 0; for (const c of this.chips) if (c.t > 0) { c.t -= dt; c.p.addScaledVector(c.v, dt); c.a += c.w * dt; this.M.compose(this.S.copy(c.p).add(off), this.q.setFromAxisAngle(c.ax, c.a), this.b.setScalar(c.r * Math.min(1, c.t))); this.chipMesh.setMatrixAt(nc, this.M); this.chipMesh.setColorAt(nc++, c.c); } this.chipMesh.count = nc; this.chipMesh.instanceMatrix.needsUpdate = this.chipMesh.instanceColor.needsUpdate = true;
     this.parts.forEach((p, i) => { if (p.t > 0) { p.t -= dt; p.p.addScaledVector(p.v, dt); if (p.an) p.p.addScaledVector(drift, dt); if (p.h > 2) p.v.multiplyScalar(1 - 0.9 * dt); const k = Math.max(0, p.t / p.m); this.pp.set([p.p.x + off.x, p.p.y + off.y, p.p.z + off.z], i * 3); this.pi.set([p.s * ((p.h === 1 || p.h > 2) ? 0.6 + 1.5 * (1 - k) : p.h ? 1.3 - 0.5 * k : 1), k, p.h, p.w], i * 4); } else this.pi[i * 4] = 0; }); this.pts.geometry.attributes.position.needsUpdate = this.pts.geometry.attributes.info.needsUpdate = true; this.near = near;
   }
+  // ---------- Ракеты: сами доворачивают на цель, взрыв равен десятку попаданий лазера ----------
+  arm() {
+    const g = new THREE.CylinderGeometry(0.30, 0.30, 3.0, 10).toNonIndexed(), P = [], N = [], C = [], put = (q, M, c) => { q = q.index ? q.toNonIndexed() : q; q.applyMatrix4(M); P.push(...q.attributes.position.array); N.push(...q.attributes.normal.array); for (let i = 0; i < q.attributes.position.count; i++) C.push(...c); }, I = new THREE.Matrix4(), T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+    put(g, I, [0.75, 0.77, 0.80]); put(new THREE.ConeGeometry(0.30, 0.9, 10), T(0, 1.95, 0), [0.85, 0.16, 0.08]); for (let i = 0; i < 4; i++) put(new THREE.BoxGeometry(0.9, 0.7, 0.05), new THREE.Matrix4().makeRotationY(i * Math.PI / 2).multiply(T(0.6, -1.2, 0)), [0.18, 0.19, 0.22]);
+    const b = new THREE.BufferGeometry(); for (const [k, v] of [['position', P], ['normal', N], ['color', C]]) b.setAttribute(k, new THREE.Float32BufferAttribute(v, 3)); b.rotateX(Math.PI / 2); this.mm = new THREE.InstancedMesh(b, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.5 }), 8); this.mm.frustumCulled = false; this.mm.count = 0; this.pts.parent.add(this.mm); this.mis = []; this.ammo = 4; this.load = 0; this.gapT = 0; this.side = 1;
+  }
+  // Лучшая цель в широком конусе перед носом
+  seek(f) { let b = null, m = -1; const go = (o, D) => { const c = o.p.dot(f) / D; if (D < 6000 && c > 0.94 && c - D * 2e-6 > m) { m = c - D * 2e-6; b = o; } }; for (const o of this.targets) if (!o.noaim) go(o, o.p.length()); if (!b) for (const o of this.rocks) if (o.live && o.z > 0.5) go(o, o.p.length()); return b; }
+  // 1 - ушла, 0 - пусто, -1 - ещё рано
+  launch(ship, f) {
+    if (this.gapT > 0) return -1; if (this.ammo < 1) return 0; const t = this.seek(f); this.ammo--; this.gapT = 0.45; this.side = -this.side; const x = V(this.side * 3.2, -1.3, -1).applyQuaternion(ship.q);
+    this.mis.push({ p: x, d: f.clone(), v: 60, t: 0, tg: t, at: t ? t.p.clone() : null, out: V(this.side * 9, -7, 0).applyQuaternion(ship.q) }); this.sound.rocket(); return 1;
+  }
+  boomAt(p, d, up, tg) { const k = this.shake, D = p.length(); this.blast(p.clone(), 13, up); this.shake = Math.max(k, clamp(240 / (D + 140), 0, 1.1)); for (const r of this.rocks) if (r.live && r.z > 0.4 && r.p.distanceTo(p) < r.r + 45) { this.burst(r.p, r.r, V(), r); r.live = false; r.fresh = false; this.kills++; this.on.push('kill'); }
+    const a = V(), e = V(); if (tg?.whole) { for (let i = 0; i < 16; i++) tg.hit(p.clone()); return; } /* цельная модель: МКС выдерживает две ракеты, остальное одну */ for (const t of this.targets) for (let i = 0; i < 10; i++) { if (t.hp !== undefined && t.hp <= 0 || t.dead) break; a.copy(p).addScaledVector(d, -22); e.copy(d); if (i) e.add(this.b.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(0.22)).normalize(); const s = t.ray(a, e, 60); if (s !== null) t.hit(a.clone().addScaledVector(e, s)); } }
+  missiles(o) {
+    const { dt, off } = o; this.gapT -= dt; if (this.ammo < 4 && (this.load += dt) > 5) { this.load = 0; this.ammo++; } let n = 0;
+    for (const m of this.mis) {
+      m.t += dt; if (m.at) { let b = null, bd = 220; for (const t of this.targets) if (!t.noaim) { const q = t === m.tg ? 0 : t.p.distanceTo(m.at); if (q < bd) { bd = q; b = t; } } if (!b && m.tg?.live) b = m.tg; if (b) { m.tg = b; m.at.copy(b.p); } else m.at = null; }
+      if (m.t > 0.25) { m.v = Math.min(1100, m.v + 1500 * dt); if (m.at) { const w = V().subVectors(m.at, m.p).normalize(), a = m.d.angleTo(w); if (a > 1e-4) m.d.lerp(w, Math.min(1, (1.2 + m.t * 3) * dt / a)).normalize(); } }
+      const L = m.v * dt; let s0 = L + 6, tg = null; for (const t of this.targets) { const s = t.ray(m.p, m.d, s0); if (s !== null && s < s0) { s0 = s; tg = t; } } if (!tg) for (const r of this.rocks) { if (!r.live || r.z < 0.4) continue; const w = V().subVectors(r.p, m.p), al = clamp(w.dot(m.d), 0, L); if (w.addScaledVector(m.d, -al).length() < r.r + 5) { tg = r; s0 = al; break; } }
+      const g = !tg && o.ground && o.ground(V().copy(m.p).addScaledVector(m.d, L)) < 0; if (tg || g || m.t > 7) { m.p.addScaledVector(m.d, tg ? Math.max(0, s0) : 0); m.end = true; this.boomAt(m.p, m.d, g ? o.up : null, tg); if (g) o.scorch?.(m.p); continue; }
+      const p0 = m.p.clone(); m.p.addScaledVector(m.d, L); if (m.t < 0.5) m.p.addScaledVector(m.out, dt * (1 - m.t * 2)); if (m.t > 0.2) { const k = Math.min(6, 1 + (L / 5 | 0)); for (let i = 0; i < k; i++) this.part(V().lerpVectors(p0, m.p, i / k).addScaledVector(m.d, -2.5), V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(1.5), rnd(1.2, 2.2), rnd(0.8, 1.7), 4); this.part(V().copy(m.p).addScaledVector(m.d, -2.4), V().copy(m.d).multiplyScalar(m.v), 7, 0.06, 2); }
+      this.M.compose(this.S.copy(m.p).add(off), this.q.setFromUnitVectors(this.Z, m.d), this.b.set(1, 1, 1)); if (n < 8) this.mm.setMatrixAt(n++, this.M);
+    }
+    this.mis = this.mis.filter(m => !m.end); this.mm.count = n; this.mm.instanceMatrix.needsUpdate = true;
+  }
+  clear() { this.mis.length = 0; this.ammo = 4; for (const L of [this.parts, this.chips, this.bolts]) for (const o of L) o.t = 0; for (const r of this.rocks) { r.live = false; r.fresh = true; } this.later.length = 0; this.shake = 0; }
   split(h) { let k = 0; for (const r of this.rocks) if (!r.live && k < 3) { this.spawn(r, null, false); r.p.copy(h.p).add(this.a.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(h.r * 0.7)); r.v.copy(this.a).multiplyScalar(1.1).add(h.v); r.r = h.r * rnd(0.28, 0.45); r.hp = 1; r.z = 1; r.c.copy(h.c); r.fresh = false; k++; } }
 }
 

@@ -35,7 +35,7 @@ const hold = (F, L, B, H) => { const inv = F.clone().invert(), t = V(); return {
 
 export function* atoll(it) {
   const m = this.skin(it.P, 'rust'), low = this.low, R = rng(20451), k = low ? 0.45 : 1; let G, F, h;
-  const flush = (L, B, H, F1 = F) => { it.col.push(hold(F1, L, B, H)); return G.mesh(m); };
+  const flush = (L, B, H, F1 = F) => { it.col.push(hold(F1, L, B, H)); const o = G.mesh(m); o.userData.big = 45; return o; }; // борт и палуба не выбиваются одним выстрелом
   // Кольцо из великанов: борт к борту, между двумя носами - ворота
   const ring = [
     { a: 0.50, r: 430, L: 340, B: 58, H: 21, side: BLACK, t: 'tanker', roll: 0.05 }, { a: 1.30, r: 420, L: 300, B: 44, H: 18, side: BLUE, t: 'cargo', roll: -0.07 }, { a: 2.10, r: 440, L: 310, B: 40, H: 17, side: WHITE, t: 'liner', roll: 0.04 }, { a: 2.92, r: 415, L: 320, B: 72, H: 23, side: TIN, t: 'carrier', roll: -0.03 },

@@ -30,10 +30,10 @@ export class StarMap {
       let best = null, bd = e.pointerType === 'touch' ? 34 : 24; for (const s of this.pts || []) { const d = Math.hypot(s.x - e.clientX, s.y - e.clientY); if (d < bd) { bd = d; best = s.s; } } if (best) this.select(best); };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
     c.addEventListener('wheel', e => { e.preventDefault(); this.scale(Math.exp(-e.deltaY * 0.0012)); this.draw(); }, { passive: false });
-    addEventListener('resize', () => this.on && this.draw());
+    addEventListener('resize', () => this.on && this.draw()); $('mx').onclick = () => this.toggle(false);
   }
   scale(k) { this.zoom = Math.max(0.45, Math.min(5, this.zoom * k)); }
-  toggle(v = !this.on) { this.on = v; $('map').classList.toggle('on', v); $('mb').textContent = v ? 'Close map' : 'Star map'; if (v) this.select(this.sel); }
+  toggle(v = !this.on) { this.on = v; $('map').classList.toggle('on', v); if (v) this.select(this.sel); }
   select(s) {
     this.sel = s; const el = $('mp'), at = this.getShip(); el.replaceChildren(); el.classList.remove('all');
     const add = (t, x, cls) => { const n = document.createElement(t); n.textContent = x; if (cls) n.className = cls; el.append(n); return n; };

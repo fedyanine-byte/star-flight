@@ -3,7 +3,7 @@
 A browser game: take off from a launch base in the Tibesti mountains at sunset (press any key), then fly from Earth through the Solar System to the real neighbouring stars, fictional planets and a black hole.
 No build step and no dependencies to install: Three.js is in `vendor/`, planet maps are in `tex/`; the fictional worlds, the sea, all sounds and the ambient choir music are computed on the fly (thunder is calculated from the shape of each lightning bolt).
 
-Fight raider squadrons, blow up almost anything, visit real spacecraft, and try the missions from the star map: two ring runs, a race around Tycho, and Planet Zoom, a tribute to an old arcade game. Weather changes from place to place: fog, rain, snow, ash and dust storms. Press Esc for all controls.
+Fight raider squadrons with lasers and homing missiles, blow up almost anything, hold a sight in the crosshair while accelerating to fly to it automatically, visit real spacecraft, and try the missions from the star map: two ring runs, a race around Tycho, and Planet Zoom, a tribute to an old arcade game. Weather changes from place to place: fog, rain, snow, ash and dust storms. Press Esc for all controls.
 
 - Run: `node server.mjs`, then open http://localhost:5181
 - Before publishing: `node tools/stamp.mjs` (updates the file list and version in `sw.js`)

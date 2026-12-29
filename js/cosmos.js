@@ -128,14 +128,14 @@ export class Flare {
     const I = [[0, 1, 1.5, .55, .5, .45], [1, 1, .85, 1, .95, .9], [2, 1, 2.6, .30, .5, 1], [3, .55, .10, .3, .7, .4], [3, .32, .05, .9, .4, .2], [4, -.18, .16, .25, .45, .9], [3, -.42, .09, .8, .5, .25], [4, -.65, .30, .5, .3, .7], [3, -.85, .14, .25, .6, .6], [5, -1.15, .62, .5, .5, .5]];
     const g = new THREE.InstancedBufferGeometry(); g.index = new THREE.PlaneGeometry(2, 2).index; g.setAttribute('position', new THREE.PlaneGeometry(2, 2).attributes.position);
     g.setAttribute('a', new THREE.InstancedBufferAttribute(new Float32Array(I.flatMap(i => i.slice(0, 3))), 3)); g.setAttribute('c', new THREE.InstancedBufferAttribute(new Float32Array(I.flatMap(i => i.slice(3))), 3)); g.instanceCount = I.length;
-    this.u = { uP: { value: new THREE.Vector2() }, uAsp: { value: 1 }, uI: { value: 0 }, uC: { value: new THREE.Vector3(1, 1, 1) }, uG: { value: 0 }, uD: { value: 0.1 } };
+    this.u = { uP: { value: new THREE.Vector2() }, uAsp: { value: 1 }, uI: { value: 0 }, uC: { value: new THREE.Vector3(1, 1, 1) }, uG: { value: 0 }, uD: { value: 0.1 }, tCl: { value: null }, uCl: { value: 0 } };
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.u,
-      vertexShader: 'attribute vec3 a,c; uniform vec2 uP; uniform float uAsp,uI; varying vec2 q; varying vec3 vC; varying float T; void main(){ q=position.xy; T=a.x; vC=c; float s=a.z*(T<2.5?0.6+0.4*uI:1.0); vec2 z=T==2.0?vec2(s*1.2,s*0.035):vec2(s/uAsp,s); gl_Position=vec4(uP*a.y+q*z,0.,1.); }',
-      fragmentShader: `uniform float uI; uniform vec3 uC; varying vec2 q; varying vec3 vC; varying float T; void main(){ float r=length(q),v=0.; vec3 c=vC*uC; if(T<2.5) c=mix(vC,uC,0.65);
+      vertexShader: 'attribute vec3 a,c; uniform vec2 uP; uniform float uAsp,uI,uCl; uniform sampler2D tCl; varying vec2 q; varying vec3 vC; varying float T,vK; void main(){ vK=1.0; if(uCl>0.5) vK-=min(1.0,texture2D(tCl,clamp(uP*0.5+0.5,0.0,1.0)).a); q=position.xy; T=a.x; vC=c; float s=a.z*(T<2.5?0.6+0.4*uI:1.0); vec2 z=T==2.0?vec2(s*1.2,s*0.035):vec2(s/uAsp,s); gl_Position=vec4(uP*a.y+q*z,0.,1.); }',
+      fragmentShader: `uniform float uI; uniform vec3 uC; varying vec2 q; varying vec3 vC; varying float T,vK; void main(){ float r=length(q),v=0.; vec3 c=vC*uC; if(T<2.5) c=mix(vC,uC,0.65);
         if(T<0.5) v=pow(max(1.-r,0.),3.0)*0.42; else if(T<1.5){ float a=atan(q.y,q.x); float k=pow(abs(cos(a*4.+.4)),60.)+.6*pow(abs(cos(a*7.+1.)),90.); v=k*pow(max(1.-r,0.),4.)*.75+exp(-r*r*160.)*1.6; }
         else if(T<2.5) v=exp(-abs(q.x)*3.2)*exp(-q.y*q.y*18.)*(1.-q.x*q.x)*.7; else if(T<3.5) v=smoothstep(1.,.86,r)*(.35+.65*r*r)*.11; else if(T<4.5) v=smoothstep(1.,.9,r)*smoothstep(.62,.95,r)*.13;
         else { float k=smoothstep(.82,.9,r)*smoothstep(1.,.92,r); v=k*.13; c=vec3(smoothstep(.86,.95,r),smoothstep(.83,.9,r)*smoothstep(.98,.92,r),smoothstep(.94,.86,r)); }
-        gl_FragColor=vec4(c*v*uI,1.); }` })); m.frustumCulled = false; this.scene.add(m); this.main = m;
+        gl_FragColor=vec4(c*v*uI*vK,1.); }` })); m.frustumCulled = false; this.scene.add(m); this.main = m;
     // Слепящий свет вблизи звезды: заливает весь кадр
     this.glare = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, uniforms: this.u,
       vertexShader: 'varying vec2 q; void main(){ q=position.xy; gl_Position=vec4(q,0.,1.); }',

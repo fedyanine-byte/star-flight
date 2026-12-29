@@ -207,7 +207,7 @@ export class Flora {
   mat(type, P) {
     const e = this.eng, u = { ...this.uK, uFl: { value: e.flash }, uTime: e.time, tNoise: { value: e.tex.noise }, tAds: { value: this.ads }, uPx: this.uPx, uCnt: { value: 1 }, uTot: { value: 1 }, uRel: { value: V() }, uDet: { value: V() }, uLo: { value: new THREE.Vector2() }, uF: { value: 0 } }; for (const k of ['tH', 'tN', 'tS', 'uPC', 'uFA', 'uFB', 'uFC', 'uUV', 'uS']) u[k] = { value: null };
     const defines = { KIND: P.kind }; if (e.flin) defines.FLIN = 1; if (P.cityMode) defines.CITY = P.cityMode; const [vertexShader, fragmentShader] = type === 'bld' ? [BLD_VS, BLD_FS] : type === 'car' ? [CAR_VS, CAR_FS] : [TREE_VS, TREE_FS];
-    const m = new THREE.ShaderMaterial({ defines, uniforms: { ...u, ...P.uniforms, ...P.cityU }, vertexShader, fragmentShader, side: THREE.DoubleSide }); if (type === 'car') Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }); return m;
+    const m = new THREE.ShaderMaterial({ defines, uniforms: { ...u, ...P.uniforms, ...P.cityU }, vertexShader, fragmentShader, side: THREE.DoubleSide }); if (type === 'car') Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); return m;
   }
   put(type, geo, P, n, per) {
     const key = type + P.kind + (P.cityMode || 0), a = this.pool[key] ||= [], fr = this.eng.frame; let e = a.find(q => q.n === n && q.fr !== fr) || a.find(q => q.fr < fr - 1);
