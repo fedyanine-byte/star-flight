@@ -4,11 +4,47 @@ const OUT = `
   #include <colorspace_fragment>`;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
+// Крыло рисуется один раз на холсте: перья веером вдоль дуги плеча. Яркость - плотность газа
+let WING = null;
+function wing() {
+  if (WING) return WING; const N = 1024, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+  let s = 5; const R = () => (s = (s * 48271) % 2147483647) / 2147483647, bz = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
+  const arm = t => [bz(0.02, 0.16, 0.30, 0.66, t), bz(0.60, 0.40, 0.06, 0.13, t)];
+  const feather = (t, ang, L, W, a) => {
+    const [x, y] = arm(t), dx = Math.cos(ang), dy = Math.sin(ang), P = (k, w) => { const b = w - L * 0.20 * k * k; return [(x + dx * L * k - dy * b) * N, (y + dy * L * k + dx * b) * N]; };
+    const A = P(0, 0), B = P(1, 0), G = g.createLinearGradient(...A, ...B), prof = k => W * Math.sin(Math.PI * Math.min(1, 0.10 + 0.55 * k + 0.35 * k ** 5)), n = 26;
+    for (const [k, v] of [[0, 0.05], [0.35, 0.34], [0.80, 0.80], [0.95, 0.45], [1, 0]]) G.addColorStop(k, `rgba(255,255,255,${v * a})`);
+    g.fillStyle = g.strokeStyle = G; g.beginPath(); for (let i = 0; i <= n; i++) g.lineTo(...P(i / n, prof(i / n))); for (let i = n; i >= 0; i--) g.lineTo(...P(i / n, -prof(i / n) * 0.7)); g.fill();
+    g.lineWidth = 1.6; g.beginPath(); for (let i = 0; i <= n; i++) g.lineTo(...P(i / n * 0.97, 0)); g.stroke(); g.lineWidth = 0.8; g.globalAlpha = 0.30;
+    for (let i = 3; i < 70; i++) { const k = i / 72, w = prof(Math.min(1, k + 0.05)); for (const q of [1, -0.7]) { g.beginPath(); g.moveTo(...P(k, 0)); g.lineTo(...P(Math.min(1, k + 0.055), w * q * (0.85 + 0.15 * R()))); g.stroke(); } }
+    g.globalAlpha = 1;
+  };
+  for (let i = 0; i < 15; i++) { const k = i / 14; feather(0.42 + 0.58 * k, 1.42 - 1.55 * k ** 0.85, 0.46 - 0.16 * k * k + 0.02 * R(), 0.021, 0.52); } // маховые
+  for (let i = 0; i < 15; i++) { const k = i / 14; feather(0.05 + 0.46 * k, 1.60 - 0.24 * k, 0.25 + 0.17 * k + 0.02 * R(), 0.020, 0.46); }
+  for (let i = 0; i < 24; i++) { const k = i / 23; feather(0.06 + 0.92 * k, 1.45 - 1.40 * k, 0.21 - 0.05 * k + 0.02 * R(), 0.016, 0.40); } // кроющие
+  for (let i = 0; i < 34; i++) { const k = i / 33; feather(0.02 + 0.97 * k, 1.25 - 1.45 * k, 0.095 - 0.02 * k, 0.012, 0.42); }
+  for (const [w, a] of [[26, 0.05], [12, 0.10], [4, 0.22]]) { g.strokeStyle = `rgba(255,255,255,${a})`; g.lineWidth = w; g.beginPath(); for (let i = 0; i <= 40; i++) { const p = arm(i / 40); g.lineTo(p[0] * N, p[1] * N); } g.stroke(); }
+  WING = new THREE.CanvasTexture(c); WING.flipY = false; WING.anisotropy = 4; return WING; // ось y холста смотрит вниз, учтено в шейдере
+}
+// Крылья всегда развёрнуты к зрителю и лежат на сфере вокруг него: дальняя плоскость их не срежет
+function wings(u) {
+  const w = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 72, 40), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: { ...u, tW: { value: wing() } },
+    vertexShader: 'uniform vec3 uRel; uniform vec4 uUp; uniform float uR; varying vec2 q; varying float f; void main(){ q=position.xy; float d=length(uRel); vec3 z=uRel/d, x=normalize(cross(uUp.xyz,z)), y=cross(z,x); f=smoothstep(600.0,260.0,d/uR)*smoothstep(2.0,14.0,d/uR)*uUp.w; vec3 p=uRel+(x*q.x*36.0+y*(q.y*18.0+3.0))*uR; gl_Position=projectionMatrix*viewMatrix*vec4(normalize(p)*d,1.); }',
+    fragmentShader: `uniform sampler2D tW,tNoise; uniform float uTime; varying vec2 q; varying float f; void main(){
+      vec2 n=texture2D(tNoise,q*0.55+uTime*0.0011).rg-0.5, m=texture2D(tNoise,q*1.9-uTime*0.0019).gb-0.5; float x=abs(q.x); vec2 p=vec2(x,0.5-q.y*0.5); p.y+=x*x*0.022*sin(uTime*0.32); p+=(n*0.030+m*0.012)*(0.25+x);
+      float w=texture2D(tW,p).r*step(p.x,0.98), h=texture2D(tW,p,5.0).r, gas=0.55+1.5*(n.x+m.y);
+      vec3 a=vec3(1.25,0.80,0.62), b=vec3(1.0,0.34,0.62), c=vec3(0.36,0.42,1.25), k=mix(mix(a,b,smoothstep(0.04,0.42,x)),c,smoothstep(0.38,0.95,x+0.25*(p.y-0.5)+n.y*0.3)); float shine=0.85+0.35*sin(x*9.0-uTime*0.45); // свет бежит от плеча к кончикам
+      vec3 o=k*(w*w*1.05*shine*max(gas,0.25)+h*0.16*max(gas,0.15))*smoothstep(1.0,0.86,x)*smoothstep(1.0,0.86,abs(q.y)); vec2 g=q*vec2(3.4,2.4); o+=a*0.10*exp(-dot(g,g))*smoothstep(1.0,0.8,abs(q.y));
+      vec2 r=vec2(q.x*36.0,q.y*18.0+3.0-4.1)/vec2(3.3,0.85); float l=abs(length(r)-1.0); o+=vec3(1.5,1.05,0.55)*(exp(-l*22.0)*0.9+exp(-l*5.0)*0.12)*(0.8+0.2*sin(atan(r.y,r.x)*3.0-uTime)); // нимб
+      gl_FragColor=vec4(o*f,1.);${OUT}
+    }` })); w.frustumCulled = false; w.renderOrder = 1; return w;
+}
+
 // Звезда: текущая плазма с грануляцией и пятнами, корона, петли протуберанцев над поверхностью
 export class StarBody {
   constructor(def, tex, time) {
     this.def = def; this.scene = new THREE.Scene(); const hot = def.id === 'sol' ? 0.6 : { A: 0.0, F: 0.4, G: 0.7, K: 0.9, M: 1 }[def.cls[0]] ?? 0.7;
-    const u = this.u = { uRel: { value: V() }, uR: { value: def.R }, uC: { value: V(...def.col) }, uTime: time, tNoise: { value: tex.noise }, uHot: { value: hot }, uNear: { value: 0 } };
+    const u = this.u = { uRel: { value: V() }, uR: { value: def.R }, uC: { value: V(...def.col) }, uTime: time, tNoise: { value: tex.noise }, uHot: { value: hot }, uNear: { value: 0 }, uUp: { value: new THREE.Vector4(0, 1, 0, 1) } };
     const disk = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 100), new THREE.ShaderMaterial({ uniforms: u,
       vertexShader: 'uniform vec3 uRel; uniform float uR; varying vec3 vP,vR; void main(){ vP=position; vR=uRel+position*uR; gl_Position=projectionMatrix*viewMatrix*vec4(vR,1.); }',
       fragmentShader: `uniform vec3 uC; uniform float uTime,uR,uHot,uNear; uniform sampler2D tNoise; varying vec3 vP,vR;
@@ -26,14 +62,14 @@ export class StarBody {
           vec3 near=mix(cool*0.16,mid*0.62,smoothstep(0.0,0.5,t)); near=mix(near,top*1.25,smoothstep(0.36,0.92,t)); near*=0.45+0.55*pow(m,0.6); near+=mid*pow(1.0-m,3.0)*0.45;
           vec3 far=mix(uC*uC,uC*2.1,uHot*0.6+0.4)*(0.50+0.50*pow(m,0.5))*(0.86+0.28*t); gl_FragColor=vec4(mix(far,near,uNear),1.);${OUT}
         }` }));
-    const cor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: u,
+    const cor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, uniforms: u,
       vertexShader: 'uniform vec3 uRel; uniform float uR; varying vec2 q; varying float e; void main(){ q=position.xy*5.0; float d=length(uRel); e=d/sqrt(max(d*d-uR*uR,uR*uR*0.02)); vec3 z=uRel/d, x=normalize(cross(vec3(0.,1.,0.),z)), y=cross(z,x); gl_Position=projectionMatrix*viewMatrix*vec4(uRel+(x*q.x+y*q.y)*uR,1.); }',
       fragmentShader: `uniform vec3 uC; uniform float uTime,uHot,uNear; varying vec2 q; varying float e; uniform sampler2D tNoise; void main(){ float r=length(q)/e; float a=atan(q.y,q.x)/6.2831853;
         float n=texture2D(tNoise,vec2(a*2.0,r*0.06-uTime*0.006)).r*0.55+texture2D(tNoise,vec2(a*5.0,r*0.10-uTime*0.013)).g*0.45, x=max(r-0.985,0.0);
         float spic=texture2D(tNoise,vec2(a*46.0,r*1.6-uTime*0.05)).b*0.6+texture2D(tNoise,vec2(a*17.0,r*0.9-uTime*0.03)).r*0.4; // мелкая бахрома языков у края
-        float g=exp(-x*3.0)*0.75+exp(-x*13.0)*1.5*(0.5+n)+0.55*exp(-x*0.95)*pow(n,2.4); g*=smoothstep(0.93,1.0,r)*smoothstep(5.0/e,2.4,r); vec3 k=mix(uC,uC*vec3(1.1,0.7,0.5),min(x,1.0)*uHot)*g;
+        float g=exp(-x*3.0)*0.75+exp(-x*13.0)*1.5*(0.5+n)+0.55*exp(-x*0.95)*pow(n,2.4); g*=smoothstep(0.93,1.0,r)*smoothstep(5.0/e,2.4,r); vec3 k=mix(uC,uC*vec3(1.1,0.7,0.5),min(x,1.0)*uHot)*g*0.6;
         k+=uC*mix(vec3(1.0,0.8,0.8),vec3(1.6,0.45,0.18),uHot)*smoothstep(0.0,0.012,r-0.985)*exp(-x*mix(70.0,26.0,spic*spic))*pow(spic,1.6)*2.6*uNear; gl_FragColor=vec4(k,1.);${OUT}
-      }` })); cor.renderOrder = 2;
+      }` })); cor.renderOrder = 2; if (def.wings) this.scene.add(wings(u));
     // Петли: дуга между двумя точками поверхности, несколько нитей плазмы в каждой
     let s = def.name.length * 977 + 13; const rnd = () => (s = (s * 48271) % 2147483647) / 2147483647, P = [], I = [], A = [], D = [], idx = []; const SEG = 40, RAD = 6;
     for (let k = 0; k < 16; k++) {

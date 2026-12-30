@@ -38,7 +38,7 @@ export class StarMap {
     this.sel = s; const el = $('mp'), at = this.getShip(); el.replaceChildren(); el.classList.remove('all');
     const add = (t, x, cls) => { const n = document.createElement(t); n.textContent = x; if (cls) n.className = cls; el.append(n); return n; };
     add('button', 'Missions', 'tab').onclick = () => this.sights(true); add('button', 'All sights', 'tab').onclick = () => this.sights();
-    const d = dist(at.distanceTo(s.pos)); add('h1', s.name); add('p', `${s.id === 'sir' ? 'Blue star' : s.id === 'sol' ? 'White star' : CLS[s.cls[0]]}${s.hole ? '' : ', class ' + s.cls}. Distance: ${d.join(' ').replace(/\.$/, '')}.${s.note ? ' ' + s.note : ''}`);
+    const d = dist(at.distanceTo(s.pos)); add('h1', s.name); add('p', `${s.look ? s.look : s.id === 'sir' ? 'Blue star' : s.id === 'sol' ? 'White star' : CLS[s.cls[0]]}${s.hole ? '' : ', class ' + s.cls}. Distance: ${d.join(' ').replace(/\.$/, '')}.${s.note ? ' ' + s.note : ''}`);
     const go = (b, label, cls) => { add('button', label, cls).onclick = () => { this.toggle(false); this.onGo(b); }; };
     const own = this.bodies.filter(b => b.sys === s.id && !b.star); el.classList.toggle('many', own.length > 5); go(s, s.hole ? 'Fly to the black hole' : 'Fly to the star', 'go'); for (const b of own.filter(b => !b.poi)) go(b, innerWidth < 700 || own.length > 5 ? b.name : `${b.name}: ${b.note}`);
     const Mi = own.filter(b => b.mission); if (Mi.length) { add('h2', 'Missions'); for (const b of Mi) go(b, innerWidth < 700 || own.length > 5 ? b.name : `${b.name}: ${b.note}`, 'mis'); } const S = own.filter(b => b.poi && !b.mission); if (S.length) { add('h2', 'Sights'); for (const b of S) go(b, innerWidth < 700 || own.length > 5 ? b.name : `${b.name}: ${b.note}`); }

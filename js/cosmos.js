@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HOT } from './post.js';
 
 // Масштаб игры: планеты меньше настоящих, световой год сжат до 1e12 м. Так всё пространство
 // помещается в одну систему координат с точностью до миллиметров и до звёзд можно долететь.
@@ -14,7 +15,8 @@ export const STARS = [
   star('gro', 'Groombridge 34', 0.306, 44.02, 11.62, 'M1', 1.1e6), star('ind', 'Epsilon Indi', 22.056, -56.79, 11.87, 'K5', 1.7e6), star('cet', 'Tau Ceti', 1.734, -15.94, 11.91, 'G8', 2.0e6),
   star('kap', "Kapteyn's Star", 5.194, -45.02, 12.83, 'M1', 0.9e6), star('alt', 'Altair', 19.846, 8.87, 16.73, 'A7', 3.8e6), star('e82', '82 Eridani', 3.332, -43.07, 19.7, 'G6', 2.1e6),
   star('veg', 'Vega', 18.616, 38.78, 25.04, 'A0', 4.6e6), star('fom', 'Fomalhaut', 22.961, -29.62, 25.13, 'A3', 4.0e6),
-  Object.assign(star('bh', 'Hecate', 3.1, 57, 16.5, 'X', 1.5e6, 'Light bends all the way around it. Fictional: real black holes are much farther away.'), { hole: true })];
+  Object.assign(star('bh', 'Hecate', 3.1, 57, 16.5, 'X', 1.5e6, 'Light bends all the way around it. Fictional: real black holes are much farther away.'), { hole: true }),
+  Object.assign(star('ang', 'Angel Star', 5.6, 31, 6.2, 'F8', 2.4e6, 'Two wings of glowing gas spread behind it, and two small planets, Veronika and Valeria, never leave each other. Fictional.'), { col: [1.22, 0.86, 0.80], light: [3.0, 2.38, 2.20], look: 'Rose-gold star', wings: true })];
 STARS.find(s => s.id === 'sir').col = [0.22, 0.48, 1.45];
 const COL = { A: [0.70, 0.82, 1.15], F: [0.95, 0.96, 1.05], G: [1.05, 0.95, 0.80], K: [1.15, 0.80, 0.50], M: [1.20, 0.55, 0.30], X: [1.1, 0.62, 0.30] };
 for (const s of STARS) { s.pos = s.ly.clone().multiplyScalar(LY); s.col ||= COL[s.cls[0]]; s.sys = s.id; }
@@ -54,7 +56,7 @@ export const NEBULA = `
 export class Cosmos {
   constructor(r, tex, time, low, milky) {
     this.scene = new THREE.Scene(); this.nebula = bakeCube(r, low ? 768 : 1280, NEBULA, milky);
-    this.uWarp = { value: 0 }; this.uDim = { value: 1 };
+    this.uWarp = { value: 0 }; this.uAir = { value: 0 }; this.uDim = { value: 1 };
     const sky = this.sky = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: { t: { value: this.nebula } },
       vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }',
       fragmentShader: `varying vec3 d; uniform samplerCube t; void main(){ vec3 c=textureCube(t,d).rgb; gl_FragColor=vec4(c*c*0.50,1.);
@@ -65,13 +67,13 @@ export class Cosmos {
     let s = 77; const R = () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0; return ((s ^ (s >>> 13)) >>> 0) / 4294967296; };
     const pos = [], inf = [], G = new THREE.Vector3(-0.8676, 0.4559, 0.1981), v = new THREE.Vector3(), cols = 'AFGKM'.split('').map(k => COL[k]);
     const sphere = () => { do v.set(R() * 2 - 1, R() * 2 - 1, R() * 2 - 1); while (v.lengthSq() > 1 || v.lengthSq() < 0.001); return v; };
-    const add = (far, L) => { pos.push(v.x, v.y, v.z); const c = cols[R() < 0.14 ? 0 : R() < 0.3 ? 1 : R() < 0.45 ? 2 : R() < 0.6 ? 3 : 4]; inf.push(...c.map(x => 0.45 + x * 0.6), far ? -L : L); };
-    for (let i = 0; i < (low ? 7000 : 16000); i++) { sphere().normalize(); if (R() < 0.6) v.addScaledVector(G, -v.dot(G) * (0.72 + R() * 0.27)).normalize(); add(true, 0.034 * Math.pow(R() + 6e-4, -0.8)); }
+    const add = (far, L) => { pos.push(v.x, v.y, v.z); const c = cols[R() < 0.14 ? 0 : R() < 0.3 ? 1 : R() < 0.45 ? 2 : R() < 0.6 ? 3 : 4]; inf.push(...c.map(x => 0.22 + x * 0.82), far ? -L : L); };
+    for (let i = 0; i < (low ? 7000 : 16000); i++) { sphere().normalize(); if (R() < 0.6) v.addScaledVector(G, -v.dot(G) * (0.72 + R() * 0.27)).normalize(); add(true, 0.0036 * Math.pow(R() + 1.5e-4, -1.02)); }
     for (let i = 0; i < (low ? 2500 : 5000); i++) { sphere().multiplyScalar(70); add(false, 6 * Math.pow(R() + 2e-4, -0.8)); }
-    const mat = u => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uPx: this.uPx, uCam: this.uCam, uTime: time, uDim: this.uDim },
-      vertexShader: `attribute vec4 info; uniform vec3 uCam; uniform float uPx,uTime; varying vec3 vC; varying float vS;
+    const mat = u => new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uPx: this.uPx, uCam: this.uCam, uTime: time, uDim: this.uDim, uAir: this.uAir },
+      vertexShader: `attribute vec4 info; uniform vec3 uCam; uniform float uPx,uTime,uAir; varying vec3 vC; varying float vS;
         void main(){ vec3 r=info.w<0.0?position:position-uCam; float d=length(r); float f=info.w<0.0?-info.w:info.w/(d*d+0.02);
-        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(r/d),1.); gl_Position.z=0.0; float b=pow(f,0.62); float sz=clamp(1.6+b*3.4,1.6,26.0); gl_PointSize=sz*uPx; vS=sz; vC=info.rgb*min(b*4.2,3.6); }`,
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*(r/d),1.); gl_Position.z=0.0; float b=pow(f,0.62); float sz=clamp(1.6+b*3.4,1.6,26.0); gl_PointSize=sz*uPx; vS=sz; vC=info.rgb*min(b*4.2,3.6); if(uAir>0.01){ float h=dot(position.xyz,vec3(12.99,78.23,37.72)); vC*=1.0+uAir*0.45*sin(uTime*(5.0+fract(h)*7.0)+h*40.0); } }`,
       fragmentShader: `varying vec3 vC; varying float vS; uniform float uDim; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=dot(q,q); if(r>1.) discard; float c=exp(-r*(vS<4.0?2.5:18.0))+0.16*exp(-r*4.0)*step(4.0,vS);
         if(vS>9.0) c+=(exp(-abs(q.x)*70.0)+exp(-abs(q.y)*70.0))*0.4*(1.0-r)*exp(-r*3.0); gl_FragColor=vec4(vC*c*uDim,1.);
         #include <tonemapping_fragment>
@@ -113,7 +115,7 @@ export class Dust {
     this.u = { uOff: { value: new THREE.Vector3() }, uStr: { value: new THREE.Vector3() }, uA: { value: 1 }, uC: { value: new THREE.Vector3(0.8, 0.9, 1.1) } };
     this.mesh = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.u,
       vertexShader: 'attribute vec2 e; uniform vec3 uOff,uStr; varying float a; void main(){ vec3 p=(fract(position-uOff)-0.5)*300.0; float d=length(p); p+=uStr*e.x; a=(1.0-smoothstep(70.0,148.0,d))*smoothstep(4.0,16.0,d)*(0.25+0.75*e.y)*(1.0-e.x*0.9); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }',
-      fragmentShader: 'varying float a; uniform float uA; uniform vec3 uC; void main(){ gl_FragColor=vec4(uC*a*uA,1.); }' })); this.mesh.frustumCulled = false;
+      fragmentShader: 'varying float a; uniform float uA; uniform vec3 uC; void main(){ gl_FragColor=vec4(uC*a*uA,1.);' + HOT + '}' })); this.mesh.frustumCulled = false;
   }
   update(dir, speed, dt, alpha, col) { // псевдоскорость растёт логарифмически, иначе на межзвёздной пыль не видна
     const ps = speed < 300 ? speed * 0.5 : 150 * (speed / 300) ** 0.24, o = this.u.uOff.value.addScaledVector(dir, Math.min(ps * dt, 140) / 300);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ATMO } from './planet.js';
 import { ss, clamp } from './heights.js';
+import { HOT } from './post.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const rng = s => () => (s = (s * 48271) % 2147483647) / 2147483647;
@@ -38,7 +39,7 @@ export class Aurora {
       fragmentShader: `uniform sampler2D tNoise; uniform vec3 uA,uB; uniform float uTime; varying vec3 vI; varying float vN,vD; void main(){ float l=vI.x, y=vI.y;
         float big=texture2D(tNoise,vec2(l*3.0+uTime*0.0012,vI.z*0.23)).r, ray=texture2D(tNoise,vec2(l*22.0-uTime*0.004,vI.z*0.31+y*0.012)).g*0.55+texture2D(tNoise,vec2(l*71.0+uTime*0.009,vI.z*0.17+y*0.02)).r*0.45;
         float a=smoothstep(0.0,0.05,y)*pow(1.0-y,1.7)*smoothstep(0.38,0.72,big)*(0.25+1.6*pow(ray,2.2)); a*=(0.07+0.93*vN)*smoothstep(300.0,2500.0,vD)*mix(1.0,0.22,smoothstep(20000.0,120000.0,vD));
-        gl_FragColor=vec4(mix(uA,uB,smoothstep(0.10,0.75,y+(ray-0.5)*0.3))*a*0.85,1.); }` }));
+        gl_FragColor=vec4(mix(uA,uB,smoothstep(0.10,0.75,y+(ray-0.5)*0.3))*a*0.85,1.);` + HOT + `}` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 7; P.scene.add(this.mesh);
   }
 }

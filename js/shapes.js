@@ -82,7 +82,7 @@ export function skeleton(G, T, k, s, R) {
 }
 
 // ---------- Черепа: объём задан формулой, поверхность - сеткой (surface nets) ----------
-function net(f, lo, hi, h) {
+export function net(f, lo, hi, h) {
   const n = [0, 1, 2].map(i => Math.ceil((hi[i] - lo[i]) / h) + 1), [nx, ny, nz] = n, D = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1), at = (i, j, k) => (k * ny + j) * nx + i, p = [], ix = [];
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) D[at(i, j, k)] = f(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h);
   const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
@@ -91,8 +91,8 @@ function net(f, lo, hi, h) {
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const s = D[at(i, j, k)] < 0; if (s !== (D[at(i + 1, j, k)] < 0)) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)], s); if (s !== (D[at(i, j + 1, k)] < 0)) quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], s); if (s !== (D[at(i, j, k + 1)] < 0)) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], s); }
   const g = new THREE.BufferGeometry(), c = [], v = V(); for (let i = 0; i < p.length; i += 3) c.push(...tint(v.set(p[i], p[i + 1], p[i + 2]), 0.35)); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
-const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }, cut = (a, b, k) => -smin(-a, b, k), ell = (x, y, z, c, r) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], l = Math.hypot(a, b, d); return (l - 1) * Math.min(...r); };
-const cap = (x, y, z, a, b, r0, r1, sy = 1) => { const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], t = sat(((x - a[0]) * bx + (y - a[1]) * by + (z - a[2]) * bz) / (bx * bx + by * by + bz * bz)); return Math.hypot(x - a[0] - bx * t, (y - a[1] - by * t) / sy, z - a[2] - bz * t) - mix(r0, r1, t); };
+export const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }, cut = (a, b, k) => -smin(-a, b, k), ell = (x, y, z, c, r) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], l = Math.hypot(a, b, d); return (l - 1) * Math.min(...r); };
+export const cap = (x, y, z, a, b, r0, r1, sy = 1) => { const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], t = sat(((x - a[0]) * bx + (y - a[1]) * by + (z - a[2]) * bz) / (bx * bx + by * by + bz * bz)); return Math.hypot(x - a[0] - bx * t, (y - a[1] - by * t) / sy, z - a[2] - bz * t) - mix(r0, r1, t); };
 const cone = (G, a, b, r, bend = 0) => { const n = 9, m = V().crossVectors(b.clone().sub(a), V(1, 0, 0)).normalize(); tube(G, Array.from({ length: n }, (_, i) => lerpV(a, b, i / (n - 1)).addScaledVector(m, Math.sin(i / (n - 1) * PI) * bend)), Array.from({ length: n }, (_, i) => Math.max(r * 0.03, r * (1 - (i / (n - 1)) ** 1.15))), 9, 0.75, null, 0.4); };
 const done = {};
 // Морда вперёд по +z, метры в натуральную величину

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FILM } from './post.js';
 import { rockGeometry } from './rock.js';
 import { ss } from './heights.js';
 // Внутри чёрной дыры: цепочка планет, вывернутых наизнанку. Летим внутри них, время идёт назад, картинка в негативе.
@@ -22,7 +23,7 @@ export class Inside {
         fragmentShader: `uniform float uT,uO; varying vec2 q; varying float D; float hand(vec2 p,float a,float l,float w){ vec2 d=vec2(sin(a),cos(a)); float t=dot(p,d), s=abs(dot(p,vec2(d.y,-d.x))); return smoothstep(w,w*0.6,s)*step(-0.10,t)*step(t,l); } void main(){ vec2 p=q; if(!gl_FrontFacing) p.x=-p.x; float r=length(p); if(r>0.98) discard; float a=atan(p.x,p.y), t=-uT*1.7+uO*5.0, k=abs(fract(a/6.28318*12.0+0.5)-0.5)*r*0.5236; vec3 c=vec3(0.90,0.80,0.58); float ring=step(0.88,r), tick=step(0.70,r)*step(r,0.84)*smoothstep(0.035,0.022,k); c=mix(c,vec3(0.50,0.30,0.05),ring); c=mix(c,vec3(0.02),tick); c=mix(c,vec3(0.02),max(hand(p,t,0.70,0.030),hand(p,t/12.0,0.44,0.048))); c=mix(c,vec3(0.8,0.05,0.03),max(hand(p,t*4.0,0.76,0.012),step(r,0.06))); gl_FragColor=vec4(c*exp(-D/21000.0),1.); ${OUT} }` })); o.frustumCulled = false; G.add(o); return o; });
       const N = low ? 90 : 170, r = new THREE.InstancedMesh(rg, new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.25 }), N); r.frustumCulled = false; for (let i = 0; i < N; i++) r.setColorAt(i, new THREE.Color(1, 1, 1)); G.add(r); this.root.add(G); return { G, m, u, clocks, r, i: null };
     });
-    this.neg = new THREE.Scene(); this.cam = new THREE.Camera(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.ZeroFactor, vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.90,0.93,0.97,1.); }' })); q.frustumCulled = false; this.neg.add(q);
+    this.neg = new THREE.Scene(); this.cam = new THREE.Camera(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, blending: THREE.NoBlending, uniforms: this.uF = { tF: { value: null } }, vertexShader: 'varying vec2 q; void main(){ q=position.xy*0.5+0.5; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `varying vec2 q; uniform sampler2D tF; ${FILM} void main(){ gl_FragColor=vec4(toLin((1.0-toScr(texture2D(tF,q).rgb))*vec3(0.90,0.93,0.97)),1.); }` })); q.frustumCulled = false; this.neg.add(q);
   }
   rnd(s) { const x = Math.sin(s * 127.1 + 31.7) * 43758.5453; return x - Math.floor(x); }
   // Ячейка i: своя планета, трое часов и рассыпанный предмет, который собирается обратно

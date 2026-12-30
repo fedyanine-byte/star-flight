@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HEIGHT_GLSL, MARKS, KIND, heightAt, clamp } from './heights.js';
+import { HEIGHT_GLSL, MARKS, KIND, heightAt, bedAt, clamp } from './heights.js';
 import { FLAT, detail } from './assets.js';
 import { Sea, PD, CAS, TILE, SLOPE } from './sea.js';
 
@@ -25,7 +25,7 @@ void scatter(vec3 ro, vec3 rd, float t0, float t1, int n, out vec3 L, out vec3 T
     od += d*0.5; vec3 s = sunAt(r, dot(p,uSun)/r);
     L += d*exp(-(uBeta+uMie)*od)*(s*(uBeta*pr+uMie*pm) + s*0.10*(uBeta+uMie)); od += d*0.5;
   }
-  L *= uSunCol*1.35; Tr = exp(-(uBeta+uMie)*od);
+  L *= uSunCol*1.35; Tr = exp(-(uBeta+uMie)*od); L += (1.0-Tr)*vec3(0.026,0.030,0.044); // слабое ночное свечение воздуха: на фоне неба видны силуэты
   if(uFog.x > 0.0){ vec3 a = ro+rd*t0; float l = t1-t0, h = max(length(a)-1.0-uFog.z,0.0), s = (dot(a,rd)/length(a)+l*0.5)/uFog.y, x = s*l, f = exp(-min(uFog.x*exp(-h/uFog.y)*(abs(x) < 0.01 ? l : (1.0-exp(-clamp(x,-30.0,60.0)))/s),40.0)); L = L*f+uFogC*(1.0-f)*(1.0+0.9*pow(max(c,0.0),6.0)); Tr *= f; } // погодная дымка: слой у земли
 }
 vec2 shell(vec3 ro, vec3 rd, float R){ float b = dot(ro,rd), c = dot(ro,ro)-R*R, h = b*b-c; if(h<0.0) return vec2(1.0,-1.0); h = sqrt(h); return vec2(-b-h,-b+h); }
@@ -49,12 +49,12 @@ ${CAS.map(([a, b], i) => `const mat2 SM${i} = mat2(${a}.0,${b}.0,${-b}.0,${a}.0)
 #ifdef EK
 // Прибой. D - метры до берега (в море больше нуля), n - шум вдоль берега. Возвращает высоту волны, уровень воды у кромки и пену
 float shoreD(float aux, float b){ return -aux*EK/(0.002*exp2(b*10.0)); }
-vec3 surf(float D, vec4 n, float t){ // n.zw - мелкий шум: гребни рвутся вдоль берега
+vec3 surf(float D, vec4 n, float t, float st){ // n.zw - мелкий шум: гребни рвутся вдоль берега
   float ph = D/56.0 + t/8.0 + n.x*3.0 + n.z*0.55, f = fract(ph), id = floor(ph), r = fract(sin(id*12.9898)*43758.5453), gap = smoothstep(0.30,0.58,mix(n.z,n.w,r)+0.12*r), big = (0.40+0.85*r)*(0.25+0.95*gap), br = 35.0+65.0*n.y+45.0*(r-0.5);
-  float am = smoothstep(210.0,70.0,D)*smoothstep(2.0,30.0,D)*big, up = smoothstep(0.0,0.20,f)*smoothstep(0.75,0.20,f);
-  float fo = smoothstep(br+18.0,br-12.0,D)*smoothstep(-2.0,6.0,D)*(smoothstep(0.04,0.13,f)*smoothstep(0.32,0.18,f)+0.70*smoothstep(0.12,0.22,f)*smoothstep(1.0,0.30,f));
+  big *= 1.0+0.7*st; float am = smoothstep(210.0+160.0*st,70.0+60.0*st,D)*smoothstep(2.0,30.0,D)*big, up = smoothstep(0.0,0.20,f)*smoothstep(0.75,0.20,f);
+  br *= 1.0+0.9*st; float fo = smoothstep(br+18.0,br-12.0,D)*smoothstep(-2.0,6.0,D)*(smoothstep(0.04,0.13,f)*smoothstep(0.32,0.18,f)+0.70*smoothstep(0.12,0.22,f)*smoothstep(1.0,0.30,f));
   float w = 0.5+0.5*sin((t/8.0+n.x*3.0)*6.2831853), sw = (w*w*1.15-0.15)*smoothstep(60.0,0.0,D);
-  return vec3(up*am*2.7, sw, fo*clamp(big,0.0,1.0));
+  return vec3(up*am*(2.7+1.6*st), sw*(1.0+0.8*st), fo*clamp(big+0.35*st,0.0,1.0));
 }
 #endif`;
 // Высота грунта в точке плитки: одинаково для земли, деревьев и домов
@@ -77,7 +77,7 @@ const WAKE = /* glsl */`vec4 wake(float x, float a, float k, float s){ a = max(a
   float A = 3.4*k*exp(-a*1.1), B = 2.1*k*exp(-a*0.75)*br, t = exp(-x*x/(w*w)), f = (ax-c)/(ax > c ? bw*1.35 : bw), b = exp(-f*f), f2 = (ax-c*1.75)/(bw*1.5), b2 = 0.22*exp(-f2*f2);
   return vec4(-A*t+B*(b+b2), 2.0*A*t*x/(w*w)-2.0*B*sg*(b*f/(ax > c ? bw*1.35 : bw)+b2*f2/(bw*1.5)), b*br, t); }`;
 const VERT = /* glsl */`
-uniform highp sampler2D tH, tS; uniform vec3 uRel, uPC, uDet; uniform float uR, uS, uTime, uSk, uK, uC; uniform vec4 uPit; uniform int uLay; attribute float skirt;
+uniform highp sampler2D tH, tS; uniform vec3 uRel, uPC, uDet; uniform float uR, uS, uTime, uSk, uK, uC; uniform vec4 uPit, uWx; uniform int uLay; attribute float skirt;
 varying vec3 vRel, vUp, vLoc; varying vec2 vG; ${FACE_GLSL} ${SWELL}
 ${HAT.replace('uniform highp sampler2D tH;','')}
 #if KIND == 2 || KIND == 5
@@ -98,7 +98,7 @@ void main(){
     if(sb.x > 0.0) sh += sb.x*seaH(sp.yz,ce); if(sb.y > 0.0) sh += sb.y*seaH(sp.zx,ce); if(sb.z > 0.0) sh += sb.z*seaH(sp.xy,ce);
     float D = shoreD(hx.g,textureLod(tS,(g*${SH - 1}.0+0.5)/${SH}.0,0.0).b); vec3 b4 = pow(abs(d),vec3(4.0)); b4 /= b4.x+b4.y+b4.z; vec4 ns;
     ns.xy = (textureLod(tNoise,sp.yz/2048.0,0.0)*b4.x+textureLod(tNoise,sp.zx/2048.0,0.0)*b4.y+textureLod(tNoise,sp.xy/2048.0,0.0)*b4.z).rg; ns.zw = (textureLod(tNoise,sp.yz/512.0,2.0)*b4.x+textureLod(tNoise,sp.zx/512.0,2.0)*b4.y+textureLod(tNoise,sp.xy/512.0,2.0)*b4.z).rg;
-    vec3 su = surf(D,ns,uTime); h += (sh*mix(0.10,1.0,smoothstep(0.0,170.0,D)) + su.x*smoothstep(26.0,9.0,ce) + su.y)*(1.0-smoothstep(2500.0,5000.0,dw)); }
+    vec3 su = surf(D,ns,uTime,uWx.z); h += (sh*(1.0+1.5*uWx.z)*mix(0.10,1.0,smoothstep(0.0,170.0,D)) + su.x*smoothstep(26.0,9.0,ce) + su.y)*(1.0-smoothstep(2500.0,5000.0,dw)); }
   vWk = vec4(1e3,9.0,0.0,0.0); vWs = vec3(0.0);
   if(uWn > 1 && sw && dw < 3000.0){ vec3 wp = uRel+d*uR-uPC; float best = 1e12; int fr = -1; for(int i=0;i<uWn-1;i++){ vec3 A = uWk[i].xyz, E = uWk[i+1].xyz-A; float l2 = dot(E,E); if(l2 < 0.01) continue; if(fr < 0) fr = i; float t = clamp(dot(wp-A,E)/l2,0.0,1.0); vec3 q = wp-A-E*t; q -= d*dot(q,d); float D2 = dot(q,q); if(D2 < best){ best = D2; vec3 sd = normalize(cross(d,E)); vWs = sd; float lx = dot(q,sd), ov = i == fr && t <= 0.0 ? sqrt(max(D2-lx*lx,0.0)) : 0.0; vWk = vec4(i == fr && t <= 0.0 ? lx : sqrt(D2)*(lx < 0.0 ? -1.0 : 1.0),mix(uWq[i],uWq[i+1],t),mix(uWk[i].w,uWk[i+1].w,t)); vWk.z *= exp(-ov*ov*0.03); } }
     if(vWk.z > 0.003) h += wake(vWk.x,vWk.y,vWk.z,vWk.w).x*smoothstep(16.0,6.0,max(dw/62.0,uS/64.0)); }
@@ -114,10 +114,17 @@ export const MAPCOL = /* glsl */`
 vec2 lonlat(vec3 d){ return vec2(atan(-d.z,d.x)*0.15915494+0.5, atan(d.y,length(d.xz))*0.31830989+0.5); }
 vec3 mapCol(sampler2D t, vec2 u){ float a = fract(u.x+0.5)-0.5; vec2 q = vec2(fwidth(u.x) <= fwidth(a)+1e-6 ? u.x : a, u.y); return textureGrad(t, q, dFdx(q), dFdy(q)).rgb; }`;
 
+// Толща воды в направлении rd. uUw: под водой ли камера, её глубина, сдвиг узора лучей; uUwC - цвет, uUwN - солнце сквозь гладь
+export const UWATER = /* glsl */`uniform vec4 uUw; uniform vec3 uUwC, uUwN; const vec3 UWK = vec3(0.075,0.024,0.018);
+vec3 uwFog(vec3 rd, vec3 up){ float h = dot(rd,up)*0.5+0.5, c = max(dot(rd,uUwN),0.0); return uUwC*(vec3(0.22,0.44,0.58)+vec3(0.75,0.95,0.90)*pow(h,2.2)+vec3(1.3,1.0,0.7)*(0.45*pow(c,5.0)+0.9*pow(c,40.0))); }`;
 const FRAG = /* glsl */`
-uniform highp sampler2D tN, tS; uniform sampler2D tNoise, tRip, tRock, tGrav, tSand, tCol, tNight; uniform vec3 uPC, uDet, uCamP, uTintA, uTintB, uAmb; uniform float uR, uTime, uHasAtm, uHot; uniform int uLay; uniform vec4 uFl, uShC, uPit, uGls, uWx; uniform vec3 uLot; uniform highp sampler2DShadow tShd; uniform mat4 uShd; uniform vec4 uMir;
+#ifdef BLOOM
+uniform vec3 uTintC, uTintD;
+#endif
+uniform highp sampler2D tN, tS; uniform sampler2D tNoise, tRip, tRock, tGrav, tSand, tCol, tNight; uniform vec3 uPC, uDet, uCamP, uTintA, uTintB, uAmb; uniform float uR, uTime, uHasAtm, uHot; uniform int uLay; uniform vec4 uFl, uShC, uPit, uGls, uWx; uniform vec3 uLot; uniform vec4 uSp; uniform vec3 uSpX, uSpY, uSpZ; uniform highp sampler2DShadow tShd; uniform mat4 uShd; uniform vec4 uMir;
 #if KIND == 2 || KIND == 5
 varying vec4 vWk; varying vec3 vWs; ${WAKE}
+${UWATER}
 #endif
 #if KIND == 0 || KIND == 2 || KIND == 5 || defined(NEON)
 uniform highp sampler2D tMir; uniform mat4 uMirM; // отражённый кадр (mirror.js)
@@ -168,7 +175,7 @@ void main(){
 #endif
   vec4 n1 = tri(p,b,2048.0), n2 = tri(p,b,256.0), n3 = tri(p,b,32.0), n4 = tri(p,b,8.0);
 #ifdef EK
-  float sD = shoreD(a.w,so.b); vec3 sf = surf(sD,vec4(n1.rg,tri(p,b,512.0).rg),uTime); float ds1 = dFdx(sf.x), ds2 = dFdy(sf.x);
+  float sD = shoreD(a.w,so.b); vec3 sf = surf(sD,vec4(n1.rg,tri(p,b,512.0).rg),uTime,uWx.z); float ds1 = dFdx(sf.x), ds2 = dFdy(sf.x);
 #endif
   float far = smoothstep(12000.0,60000.0,dist); n1 = mix(n1,vec4(0.5),far); n2 = mix(n2,vec4(0.5),smoothstep(3000.0,14000.0,dist)); n3 = mix(n3,vec4(0.5),smoothstep(600.0,3000.0,dist));
   float fd = exp(-dist/2500.0), fd2 = exp(-dist/160.0);
@@ -207,9 +214,17 @@ void main(){
   emis = uTintA*hot*(0.07 + 1.25*vn); emis.g += uTintA.r*hot*vn*vn*0.22; bk = 1.3*(1.0-0.5*hot); wr = (1.0-hot)*0.8; wg = (1.0-hot)*0.2;
 #elif KIND == 5
   wc = a.w; water = uLay == 2 ? 1.0 : uLay == 1 ? 0.0 : smoothstep(0.010,-0.002,wc)*smoothstep(0.97,0.995,dot(gn,up));
-  vec3 veg = uTintA*(0.25+0.75*n1.r+0.60*n2.g)*(0.65+0.7*n3.r), rk = vec3(0.155,0.135,0.135)*(0.6+0.8*n3.r);
+  vec3 veg = uTintA*(0.25+0.75*n1.r+0.60*n2.g)*(0.65+0.7*n3.r);
+#ifdef BLOOM
+  vec3 flw = mix(uTintC,uTintD,smoothstep(0.47,0.53,n1.b*0.6+n2.a*0.4)); float petal = mix(0.62,smoothstep(0.44,0.60,n4.r*0.55+n3.g*0.45),fd*0.9), drift = smoothstep(0.41,0.55,n1.a*0.55+n2.r*0.45)*petal; // луга в цвету: крупные поляны, вблизи россыпь
+  veg = mix(veg,flw*(0.55+0.5*n2.g+0.35*n3.r),drift*0.92); veg = mix(veg,vec3(0.80,0.74,0.70),smoothstep(0.62,0.70,n4.g*0.7+n3.b*0.3)*fd2*0.6);
+#endif
+  vec3 rk = vec3(0.155,0.135,0.135)*(0.6+0.8*n3.r);
   wr = smoothstep(0.80,0.60,steep+(n2.r-0.5)*0.15); alb = mix(veg, rk, wr); ws = smoothstep(0.045,0.012,wc)*(1.0-wr); alb = mix(alb, vec3(0.62,0.52,0.42), ws*0.85); wg = (1.0-wr)*(1.0-ws)*0.8;
   emis = uTintB*vec3(2.0,3.0,3.0)*smoothstep(0.62,0.80,n3.g*0.6+n4.r*0.4)*smoothstep(0.08,-0.10,mu)*(1.0-water)*smoothstep(0.6,0.8,steep)*fd*1.6;
+#ifdef BLOOM
+  emis = flw*drift*smoothstep(0.08,-0.10,mu)*(1.0-water)*(1.0-wr)*(1.0-ws)*(0.018+smoothstep(0.60,0.76,n3.g*0.5+n4.r*0.5)*fd*1.5);
+#endif
   vec3 shal = uTintB*1.9+vec3(0.03,0.13,0.12), deep = uTintB*0.30; float dp = smoothstep(0.0,-0.55,wc);
 #elif defined(NEON)
   { vec3 q = uAx*up; float s = (1.935-atan(q.y,q.x))*uR, x = asin(clamp(q.z,-1.0,1.0))*uR, pole = smoothstep(0.03,0.16,length(q.xy)); // s - вдоль трассы, x - поперёк
@@ -226,12 +241,15 @@ void main(){
     { vec3 r = reflect(-V,N), L, Tr; r = normalize(r+up*max(0.02-dot(r,up),0.0)); vec3 ro = up*(1.0+2e-5); scatter(ro,r,0.0,max(shell(ro,r,1.0+uH*7.0).y,1e-4),5,L,Tr); if(uMir.y > 0.0){ vec4 m = mirror(vRel,up,up,V,0.0,0.036+0.018*wear); L = L*(1.0-m.a)+m.rgb*m.a*1.25; } emis = L*(0.24+0.66*pow(1.0-max(dot(N,V),0.0),4.0))*(1.0-0.45*wear)*(1.0-sd); } // в полу отражается заря
     emis += g*pole*(0.70+0.35*(1.0-smoothstep(0.02,0.26,mu))) + vec3(0.10,0.35,1.0)*uShip.w*exp(-dot(z,z))*0.35*exp(-uShip.z/40.0); }
 #elif KIND == 7
-  alb = mapCol(tCol,lonlat(up))*uTintA; float wh = smoothstep(0.35,0.6,min(alb.r,min(alb.g,alb.b)))*uTintB.x; // полярные шапки
-  alb *= 0.80+0.22*n2.g+0.18*n3.b; wr = smoothstep(0.88,0.72,steep+(n2.r-0.5)*0.12); ws = (1.0-wr)*mix(0.35,1.0,a.w); wg = (1.0-wr)*0.6*(1.0-a.w); alb = mix(alb, alb*uTintB.y, wr); bk = 0.8*(1.0-0.6*a.w); wrap = uHasAtm*0.08; ws *= 1.0-wh*0.7;
+  alb = mapCol(tCol,lonlat(up))*uTintA; float wh = smoothstep(0.35,0.6,min(alb.r,min(alb.g,alb.b)))*uTintB.x; float cap = 0.0;
+  if(uTintB.z > 1.5){ float la = abs(up.y), e = up.y > 0.0 ? 0.952 : 0.962, c1 = texture2D(tNoise,up.xz*1.7).r-0.5, c2 = texture2D(tNoise,up.xz*7.1+0.3).g-0.5, c3 = texture2D(tNoise,up.xz*31.0).b-0.5, q = la+c1*0.034+c2*0.018+c3*0.008+(n3.b-0.5)*0.0015; cap = smoothstep(e-0.003,e+0.004,q); // шапки Марса: лёд с рваным краем
+    float az = atan(up.z,up.x), sp = sin(az*4.0*sign(up.y)+acos(min(la,1.0))*95.0+c1*9.0+c2*3.5); cap *= 1.0-(0.32+0.5*c2)*smoothstep(0.35,1.0,sp)*smoothstep(e+0.004,e+0.016,la)*(1.0-smoothstep(0.996,0.9995,la)); /* тёмные спиральные долины */ cap *= 1.0-0.55*smoothstep(0.75,0.60,steep); }
+  wh = max(wh,cap);
+  alb *= 0.80+0.22*n2.g+0.18*n3.b; wr = smoothstep(0.88,0.72,steep+(n2.r-0.5)*0.12); ws = (1.0-wr)*mix(0.35,1.0,a.w); wg = (1.0-wr)*0.6*(1.0-a.w); alb = mix(alb, alb*uTintB.y, wr); alb = mix(alb, vec3(0.86,0.89,0.93)*(0.86+0.14*n2.g+0.08*n3.b), cap); bk = 0.8*(1.0-0.6*a.w); wrap = uHasAtm*0.08; ws *= 1.0-wh*0.7;
 #else
   vec2 uv = lonlat(normalize(up+(vec3(n2.r,n2.g,n2.a)-0.5)*0.0011)); vec3 t = mapCol(tCol,uv); wc = a.w; water = uLay == 2 ? 1.0 : uLay == 1 ? 0.0 : smoothstep(0.004,-0.004,wc)*smoothstep(0.97,0.995,dot(gn,up));
-  float wh = smoothstep(0.28,0.52,min(t.r,min(t.g,t.b))), dry = smoothstep(0.02,0.16,t.r-t.b)*(1.0-wh), seaish = smoothstep(0.004,0.035,t.b-max(t.r,t.g))*(1.0-wh); // у берега карта цвета не совпадает с картой высот
-  t = mix(t, vec3(0.115,0.120,0.058), seaish); t = mix(t*1.25, t*vec3(0.74,0.60,0.46), dry); alb = t*(0.70+0.35*n2.g+0.25*n3.r)*(0.85+0.30*n1.r);
+  float wh = smoothstep(0.28,0.52,min(t.r,min(t.g,t.b)))*smoothstep(0.13,0.05,t.r-t.b) /* светлый песок - не снег */, dry = smoothstep(0.02,0.16,t.r-t.b)*(1.0-wh), seaish = smoothstep(0.004,0.035,t.b-max(t.r,t.g))*(1.0-wh); // у берега карта цвета не совпадает с картой высот
+  t = mix(t, vec3(0.115,0.120,0.058), seaish); t = mix(t*1.25, t*vec3(0.74,0.60,0.46)*(1.0+0.35*smoothstep(0.30,0.55,t.r)), dry); alb = t*(0.70+0.35*n2.g+0.25*n3.r)*(0.85+0.30*n1.r);
   wr = smoothstep(0.88,0.70,steep+(n2.r-0.5)*0.12)*(1.0-wh*0.6); alb = mix(alb, mix(vec3(0.17,0.145,0.125),t,0.35)*(0.7+0.6*n3.r), wr);
   float bch = smoothstep(0.045,0.010,wc)*(1.0-wh)*smoothstep(0.75,0.92,steep); alb = mix(alb, vec3(0.46,0.35,0.22), bch*0.8);
   ws = (1.0-wr)*max(max(dry,bch),wh*0.35); wg = (1.0-wr)*(1.0-ws)*0.8; wrap = 0.05*dry; bk = mix(1.0,0.4,dry); strata = 0.5;
@@ -244,6 +262,17 @@ void main(){
   { float tal = smoothstep(0.62,0.74,steep)*smoothstep(0.93,0.84,steep)*smoothstep(0.93,0.72,ao+(n3.g-0.5)*0.25)*(1.0-water)*uHasAtm; // осыпь: светлый щебень в ложбинах под стенами
     vec3 gr = mix(alb, vec3(dot(alb,vec3(0.3333)))*vec3(1.18,1.03,0.88), 0.5)*(1.12+0.5*(n4.r-0.5)); alb = mix(alb, gr, tal*0.8); wg = max(wg, tal); wr *= 1.0-tal*0.85; ws *= 1.0-tal;
     float crag = smoothstep(0.80,0.60,steep); alb *= 1.0-0.22*crag; }
+#endif
+#if KIND == 2
+  float mtn = smoothstep(350.0,1100.0,alt)*(1.0-water); // горы: материал решают уклон, высота и ложбины, а не размытая карта цвета
+  if(mtn > 0.0){ float near = exp(-dist/9000.0), j = (n3.r-0.5)*0.55+(n4.g-0.5)*0.30*fd, la = abs(up.y), e0 = steep+(n2.g-0.5)*0.22+j*0.30, cliff = smoothstep(0.80,0.70,e0);
+    float lum = dot(alb,vec3(0.3333)), bed = texture2D(tNoise,vec2((alt+n2.r*60.0)/900.0,0.43)).r, cr = pow(1.0-abs(2.0*n3.b-1.0),10.0)*0.6+pow(1.0-abs(2.0*n2.b-1.0),16.0)*0.7;
+    vec3 rk = mix(vec3(0.105,0.098,0.098),vec3(0.235,0.200,0.165),smoothstep(0.35,0.65,bed*0.6+n1.g*0.4)); rk = mix(rk,vec3(0.20,0.135,0.095),smoothstep(0.55,0.72,n1.b)*0.55)*(0.62+0.50*n2.g+0.35*n3.r)*(1.0-0.60*cr*near); // тёмные трещины
+    vec3 scr = vec3(0.215,0.195,0.170)*(0.70+0.6*n3.g), turf = mix(vec3(0.060,0.072,0.028),vec3(0.135,0.115,0.055),smoothstep(0.35,0.65,n2.r*0.6+n1.r*0.4))*(0.75+0.5*n3.r);
+    float gr = smoothstep(2300.0,1300.0,alt+(n2.b-0.5)*600.0)*smoothstep(0.78,0.88,e0)*(1.0-dry); vec3 m = mix(mix(scr,turf,gr),rk,cliff);
+    float line = mix(2700.0,250.0,smoothstep(0.42,0.95,la))-1100.0*wh*(1.0-cliff*0.5), sn = smoothstep(-90.0,140.0,alt-line+(n1.r-0.5)*500.0+(n2.r-0.5)*380.0)*smoothstep(0.60,0.68,e0+(0.85-ao)*0.35+0.10*smoothstep(3500.0,5000.0,alt)); // снег держится на полках и в ложбинах
+    vec3 sc = mix(vec3(0.62,0.72,0.86),vec3(0.86,0.89,0.93),smoothstep(0.55,0.95,ao))*(0.90+0.16*n3.g); m = mix(m,sc,sn);
+    alb = mix(alb,m,mtn*(1.0-0.45*gr*(1.0-sn))); wr = mix(wr,cliff*(1.0-sn),mtn); wg = mix(wg,(1.0-cliff)*(1.0-sn)*(1.0-0.5*gr),mtn); ws = mix(ws,sn*0.55,mtn); strata = mix(strata,0.55,mtn); spec = max(spec,mtn*sn*0.07); bk = mix(bk,mix(1.35,0.75,sn),mtn); wrap = max(wrap,0.12*sn*mtn); }
 #endif
 #if KIND == 2
   { vec3 mq = up*(uR*0.001)-CC; float md = dot(mq,mq); if(md < 42.0){ float x = dot(mq,CE), y = dot(mq,CN), k = smoothstep(6.0,4.3,length(vec2(x,y))); if(k > 0.0){ // Гранд-Каньон: слои камня по высоте и река на дне
@@ -278,6 +307,7 @@ void main(){
     float ck = pow(1.0-abs(2.0*n3.r-1.0),22.0)+0.6*pow(1.0-abs(2.0*n2.g-1.0),40.0); alb = mix(alb, mix(vec3(0.006,0.008,0.009),vec3(0.05,0.055,0.055),clamp(ck,0.0,1.0)), g); N = normalize(mix(N, normalize(up*0.6+N*0.4+(vec3(n2.r,n2.g,n2.a)-0.5)*0.10), g)); float k1 = 1.0-g; wr *= k1; wg *= k1; ws *= k1; bk *= k1; spec = mix(spec,1.15,g); gloss = mix(gloss,420.0,g); emis += vec3(0.05,0.9,0.75)*clamp(ck,0.0,1.0)*g*0.10*smoothstep(0.55,0.05,r)*(0.7+0.3*sin(uTime*0.9-r*14.0)); } }
   N = normalize(N + bump*bk*(1.0-water));
   float land = 1.0-water;
+  { float fm = smoothstep(26000.0,9000.0,dist)*smoothstep(500.0,2500.0,dist)*wr*land; if(fm > 0.02){ vec4 r0 = tr(tRock,p,sides(N,5.0),1024.0); N = normalize(N+r0.xyz*fm*1.1); alb *= clamp(1.0+r0.w*0.9*fm,0.4,1.7); } } // крупная фактура скал: видна на расстоянии
   if(dist < 6000.0 && land > 0.02){ // настоящая фактура вблизи
     float f1 = smoothstep(6000.0,2500.0,dist)*land, f2 = smoothstep(650.0,220.0,dist)*land, lm = 0.0; vec3 bn = sides(N,5.0), dn = vec3(0.0);
     if(wr > 0.03){ vec4 r1 = tr(tRock,p,bn,256.0); dn += r1.xyz*wr*1.5*f1; lm += r1.w*wr*1.0*f1; if(f2 > 0.0){ vec4 r2 = tr(tRock,p.yzx,bn.yzx,32.0); dn += r2.zxy*wr*1.1*f2; lm += r2.w*wr*0.7*f2; }
@@ -296,7 +326,7 @@ void main(){
     float calm = mix(0.40,1.0,smoothstep(0.0,170.0,sD)), hn = so4.x/SEAH*calm; g = (g-up*dot(g,up))*calm;
     { vec3 r1 = cross(dY,up), r2 = cross(up,dX); float dt = dot(dX,r1); if(abs(dt) > 1e-9) g += clamp((r1*ds1+r2*ds2)/dt,-0.42,0.42)*smoothstep(3500.0,1500.0,dist); } // наклон набегающей волны
     float gust = smoothstep(0.34,0.66,n1.r*0.35+n2.g*0.40+n1.b*0.25), slick = smoothstep(0.60,0.72,n2.b*0.6+n1.g*0.4)*(1.0-uWx.z); // порывы рябят воду тёмными пятнами, между ними гладкие дорожки
-    g *= mix(0.80,1.22,gust)*(1.0-0.45*slick)*(1.0+0.35*uWx.z); float cz = mix(mix(0.22,0.62,smoothstep(0.40,0.62,n1.b*0.6+n1.r*0.4)),1.0,min(uWx.z*1.5,1.0)); g *= cz; // в ясную погоду море спокойное, местами почти гладкое
+    g *= mix(0.80,1.22,gust)*(1.0-0.45*slick)*(1.0+0.85*uWx.z); float cz = mix(mix(0.22,0.62,smoothstep(0.40,0.62,n1.b*0.6+n1.r*0.4)),1.0,min(uWx.z*1.5,1.0)); g *= cz; // в ясную погоду море спокойное, местами почти гладкое
     rgh = sqrt(so4.y+0.0026)*calm*water*mix(0.82,1.20,gust)*(1.0-0.35*slick)*mix(cz,1.0,0.15);
     float lvl = sf.y+sf.x-max(wc,-0.2)*LK, lace = n4.r*0.45+n3.g*0.30+n4.g*0.25; // толщина воды над дном: у самой кромки тонкая кружевная пена
     float foam = max(smoothstep(0.64,0.36,lace+0.52-sf.z*0.80), smoothstep(0.75,0.02,lvl)*smoothstep(0.40,0.60,lace+0.10*smoothstep(0.35,0.0,lvl)))*smoothstep(5000.0,2500.0,dist);
@@ -326,9 +356,13 @@ void main(){
   if(uHasAtm < 0.5){ dif = max(lt,0.0); dif = 1.9*dif/(dif+nv+0.12+sl*0.5); dif *= smoothstep(0.0,0.10+sl,lt); }
 #endif
   float day = smoothstep(-0.16,0.30,mu); sh *= 0.65+0.35*ao;
+  if(uSp.w > 0.0){ vec3 q = vRel-uSp.xyz; float c = dot(uSun,uSpY), t = -dot(q,uSpY)/(abs(c) < 0.2 ? (c < 0.0 ? -0.2 : 0.2) : c); if(t > 0.0){ q += uSun*t; vec2 h = vec2(abs(dot(q,uSpX)),dot(q,uSpZ)); if(max(h.x,abs(h.y)) < 40.0){ // тень корабля: корпус и крылья, с высотой мягче
+    float s = 0.25+t*0.014, f = max(h.x-mix(0.35,1.7,smoothstep(-9.6,-1.0,h.y)),abs(h.y+2.0)-7.4), w = max(h.x-5.8,abs(h.y-1.6-h.x*0.15)-1.7); sh *= 1.0-uSp.w*max(smoothstep(s,-s,f),smoothstep(s,-s,w))/(1.0+t*t/9.0e4); } } }
   if(uShC.w > 0.5){ vec3 q = (uShd*vec4(vRel-uShC.xyz,1.0)).xyz; vec2 e = abs(q.xy-0.5); if(max(e.x,e.y) < 0.498 && q.z < 1.0){ float s = 0.0, t = 1.2/uShC.w; q.z -= 0.0012; s += texture(tShd,q+vec3(t,t,0.0))+texture(tShd,q+vec3(-t,t,0.0))+texture(tShd,q+vec3(t,-t,0.0))+texture(tShd,q+vec3(-t,-t,0.0)); sh *= mix(s*0.25,1.0,smoothstep(0.42,0.498,max(e.x,e.y))); } } // тени построек
   vec3 col = alb*(uSunCol*sunT*dif*sh*0.62);
   col += alb*ao*(amb*day*(0.55+0.45*dot(N,up))*uHasAtm*0.55 + vec3(0.012,0.014,0.022));
+  { float ng = 1.0-day; vec3 sl2 = normalize(up*0.45+vec3(0.55,0.35,-0.60)); // ночь: свет звёздного неба, рельеф едва виден
+    col += alb*ao*ng*mix(vec3(0.056,0.066,0.092),vec3(0.120,0.112,0.128),uHasAtm)*(0.22+0.95*max(dot(N,sl2),0.0)); col += mix(vec3(0.10,0.14,0.24),uAmb*0.30,0.5*uHasAtm)*ng*pow(1.0-max(dot(up,V),0.0),4.0)*0.11*smoothstep(0.01,0.25,length(uCamP)-1.0); }
 #if KIND == 2
   { vec3 ml = vec3(0.3509,0.2506,-0.9023); float mo = smoothstep(-0.05,0.25,dot(up,ml))*smoothstep(0.02,-0.20,mu)*(1.0-water*0.7); col += alb*ao*vec3(0.34,0.44,0.68)*mo*(0.62*max(dot(N,ml),0.0)+0.05); } // лунный свет
 #endif
@@ -354,6 +388,15 @@ void main(){
   if(ws > 0.2 && dist < 200.0){ float gl = n4.b*tri(p+3.7,b,4.0).b; col += alb*uSunCol*sunT*sh*ws*land*smoothstep(0.60,0.78,gl)*1.3*exp(-dist/60.0)*pow(max(dot(rr,uSun),0.0),2.0); } // искры песчинок
 #endif
   col += emis;
+#if KIND == 2 || KIND == 5
+  if(uUw.x > 0.5){ vec3 rd = -V; // камера под водой
+    if(water > 0.5){ vec3 n = normalize(mix(N,up,0.25)); n = -normalize(n-rd*min(dot(n,rd)-0.02,0.0)); float kr = smoothstep(0.62,0.72,dot(rd,-n)); vec3 rf = refract(rd,n,1.33), sk = vec3(0.0); // над головой окно в небо, вокруг него зеркало
+      if(dot(rf,rf) > 0.1){ rf = normalize(rf+up*0.04); vec3 L, Tr, o = up*1.00002; scatter(o,rf,0.0,max(shell(o,rf,1.0+uH*7.0).y,1e-5),6,L,Tr); float c = max(dot(rf,uSun),0.0); sk = L*1.6+uSunCol*sunT*(9.0*smoothstep(0.985,0.998,c)+0.9*pow(c,24.0))*(1.0-0.85*uWx.z); } else kr = 0.0;
+      col = mix(uwFog(reflect(rd,n),up)*1.15,sk*vec3(0.62,0.92,0.95),kr*0.94); col = mix(col,uUwC*3.4,smoothstep(0.35,0.75,dot(alb,vec3(0.333)))*0.75); }
+    else { vec3 bs = sides(up,8.0); vec2 cq = (p.yz*bs.x+p.zx*bs.y+p.xy*bs.z)/11.0, cw = cq; float t = uTime*0.75, ca = 0.0, dd = max(-alt,0.0); for(int i=0;i<3;i++){ cw = cq*(1.0+float(i)*0.23)+vec2(sin(cw.y*1.7+t),cos(cw.x*1.9-t*1.1))*0.45+float(i)*3.1; ca += 1.0-abs(sin(cw.x*2.1+t)*cos(cw.y*2.3-t*0.7)); } ca = pow(ca/3.0,7.0);
+      col = alb*(uUwC*2.6+uSunCol*sunT*exp(-UWK*dd*1.2)*(0.25+3.4*ca*exp(-dd/40.0))*max(dot(N,uUwN),0.0)*day*(1.0-0.75*uWx.z)*0.75); }
+    vec3 T = exp(-UWK*dist); col = col*T+uwFog(rd,up)*(1.0-T); } else
+#endif
   if(uHasAtm > 0.5){ vec3 rd = -V, L, Tr; vec2 s = shell(uCamP,rd,1.0+uH*7.0); float t0 = max(s.x,0.0); scatter(uCamP,rd,t0,max(dist/uR,t0+1e-6),6,L,Tr); col = col*Tr + L; }
   gl_FragColor = vec4(col,1.0);
   #include <tonemapping_fragment>
@@ -414,17 +457,17 @@ export class TileEngine {
     return best;
   }
   material(kind, cv, t, P) {
-    const defines = { KIND: kind, SEAH: this.sea.hs.toFixed(4), SEA0: (TILE[0] / this.sea.N).toFixed(5), SEA1: (TILE[1] / this.sea.N).toFixed(5) }; if (this.flin) defines.FLIN = 1; if (cv) defines.CAVE = cv.pts.length; if (P?.cityMode) defines.CITY = P.cityMode; if (P?.neon) defines.NEON = 1;
+    const defines = { KIND: kind, SEAH: this.sea.hs.toFixed(4), SEA0: (TILE[0] / this.sea.N).toFixed(5), SEA1: (TILE[1] / this.sea.N).toFixed(5) }; if (this.flin) defines.FLIN = 1; if (cv) defines.CAVE = cv.pts.length; if (P?.cityMode) defines.CITY = P.cityMode; if (P?.neon) defines.NEON = 1; if (P?.bloom) defines.BLOOM = 1;
     return new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines, vertexShader: VERT, fragmentShader: FRAG,
       uniforms: { ...t, tNoise: { value: this.tex.noise }, ...this.sea.u, tRip: { value: this.tex.ripple }, tRock: detail.rock, tGrav: detail.grav, tSand: detail.sand, uTime: this.time, uK: this.uK, uFl: { value: this.flash }, uLay: { value: 0 }, uLot: { value: new THREE.Vector3() }, uRel: { value: new THREE.Vector3() }, uDet: { value: new THREE.Vector3() }, uCavO: { value: new THREE.Vector3() }, uCav: { value: [] }, uC: { value: CELLS[0] }, uPC: {}, uFA: {}, uFB: {}, uFC: {}, uUV: {}, uS: {}, uSk: {} } });
   }
   // Шейдеры новой планеты собираются заранее, пока корабль летит к звезде
   prewarm(P) {
-    this.warm ||= {}; const wk = P.kind + '_' + (P.cityMode || 0) + !!P.forest + !!P.neon; if (P.kind === KIND.GAS || this.warm[wk]) return; this.warm[wk] = true; this.flora?.prewarm(P);
+    this.warm ||= {}; const wk = P.kind + '_' + (P.cityMode || 0) + !!P.forest + !!P.neon + !!P.bloom; if (P.kind === KIND.GAS || this.warm[wk]) return; this.warm[wk] = true; this.flora?.prewarm(P);
     const r = this.r, b = this.bakers(P.kind), old = r.getRenderTarget(), g = new THREE.Scene(), h = new THREE.Scene(), T0 = this.slots[0];
     for (const m of [b.h, b.n, b.s]) g.add(new THREE.Mesh(this.quad.geometry, m));
     for (const c of P.cave ? [null, P.cave.ends[0]] : [null]) { const m = this.material(P.kind, c, { tH: { value: T0.H.texture }, tN: { value: T0.N.texture }, tS: { value: T0.S.texture } }, P); if (c) m.uniforms.uCav.value = c.pts; Object.assign(m.uniforms, P.uniforms, P.cityU); h.add(new THREE.Mesh(this.geo, m)); }
-    r.setRenderTarget(T0.H); r.compile(g, this.qc); r.setRenderTarget(null); r.compile(h, this.qc); r.setRenderTarget(old); this.keep = [...(this.keep || []), g, h];
+    r.setRenderTarget(T0.H); r.compile(g, this.qc); r.setRenderTarget(old); r.compile(h, this.qc); this.keep = [...(this.keep || []), g, h];
   }
   build(P, node, ahead) {
     const s = this.slot(ahead); if (!s) return false;
@@ -435,7 +478,7 @@ export class TileEngine {
     const run = (m, t) => { this.quad.material = m; r.setRenderTarget(t); r.render(this.qs, this.qc); };
     run(b.h, s.H); u.tH.value = s.H.texture; run(b.n, s.N); u.uTexel.value = S / (SH - 1); run(b.s, s.S); u.tH.value = null; r.setRenderTarget(old);
     s.node = node; node.slot = s; node.used = this.frame; this.built++;
-    const cv = P.cave && S < 9000 ? P.cave.ends.find(e => node.c.distanceTo(e.mid) < node.r + e.reach) || null : null, mk = P.kind + (cv ? 'c' : '') + (P.neon ? 'n' : '') + (P.cityMode ? 'g' + P.cityMode : '');
+    const cv = P.cave && S < 9000 ? P.cave.ends.find(e => node.c.distanceTo(e.mid) < node.r + e.reach) || null : null, mk = P.kind + (cv ? 'c' : '') + (P.neon ? 'n' : '') + (P.bloom ? 'b' : '') + (P.cityMode ? 'g' + P.cityMode : '');
     const m = s.mats[mk] ||= this.material(P.kind, cv, { tH: { value: s.H.texture }, tN: { value: s.N.texture }, tS: { value: s.S.texture } }, P);
     Object.assign(m.uniforms, P.uniforms, P.cityU); const q = m.uniforms; if (P.city) q.uLot.value.set((node.uv.x + 1) / 2 * P.city.NL, (node.uv.y + 1) / 2 * P.city.NL, node.uv.z / 2 * P.city.NL);
     [q.uFA.value, q.uFB.value, q.uFC.value] = FACES[node.f]; q.uUV.value = node.uv; q.uPC.value = node.c; q.uS.value = S; q.uSk.value = Math.max(S * 0.03, (node.hi - node.lo) * 0.10);
@@ -467,7 +510,7 @@ export class Planet {
     this.scene = new THREE.Scene(); this.group = new THREE.Group(); this.scene.add(this.group);
     const a = def.atm; this.hmax = def.hmax; this.tv = new THREE.Vector3();
     this.uniforms = { uR: { value: this.R }, uSun: { value: this.sun }, uSunCol: { value: new THREE.Vector3(...def.sunCol) }, uCamP: { value: new THREE.Vector3() }, uHasAtm: { value: a ? 1 : 0 }, uAmb: { value: new THREE.Vector3(...(def.amb || AMB[def.kind])) },
-      uH: { value: a ? a.H : 1 }, uBeta: { value: new THREE.Vector3(...(a ? a.beta : [0, 0, 0])) }, uMie: { value: a ? a.mie : 0 }, uTintA: { value: new THREE.Vector3(...(def.tint?.[0] || [1, 1, 1])) }, uTintB: { value: new THREE.Vector3(...(def.tint?.[1] || [1, 1, 1])) }, tCol: def.color?.u || { value: null }, tNight: def.night?.u || { value: null }, tShd: { value: null }, uShd: { value: new THREE.Matrix4() }, uShC: { value: new THREE.Vector4() }, uPit: { value: new THREE.Vector4() }, uGls: { value: new THREE.Vector4() }, uFog: { value: new THREE.Vector3(0, 1, 0) }, uFogC: { value: new THREE.Vector3() }, uWx: { value: new THREE.Vector4() }, uHot: { value: 0 }, uMir: { value: new THREE.Vector4() }, tMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uWn: { value: 0 }, uWk: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, uWq: { value: Array.from({ length: 24 }, () => new THREE.Vector2()) } };
+      uH: { value: a ? a.H : 1 }, uBeta: { value: new THREE.Vector3(...(a ? a.beta : [0, 0, 0])) }, uMie: { value: a ? a.mie : 0 }, uTintA: { value: new THREE.Vector3(...(def.tint?.[0] || [1, 1, 1])) }, uTintB: { value: new THREE.Vector3(...(def.tint?.[1] || [1, 1, 1])) }, uTintC: { value: new THREE.Vector3(...(def.tint?.[2] || [1, 1, 1])) }, uTintD: { value: new THREE.Vector3(...(def.tint?.[3] || [1, 1, 1])) }, tCol: def.color?.u || { value: null }, tNight: def.night?.u || { value: null }, tShd: { value: null }, uShd: { value: new THREE.Matrix4() }, uShC: { value: new THREE.Vector4() }, uPit: { value: new THREE.Vector4() }, uGls: { value: new THREE.Vector4() }, uFog: { value: new THREE.Vector3(0, 1, 0) }, uFogC: { value: new THREE.Vector3() }, uWx: { value: new THREE.Vector4() }, uSp: { value: new THREE.Vector4() }, uSpX: { value: new THREE.Vector3(1, 0, 0) }, uSpY: { value: new THREE.Vector3(0, 1, 0) }, uSpZ: { value: new THREE.Vector3(0, 0, 1) }, uUw: { value: new THREE.Vector4() }, uUwC: { value: new THREE.Vector3() }, uUwN: { value: new THREE.Vector3(0, 1, 0) }, uHot: { value: 0 }, uMir: { value: new THREE.Vector4() }, tMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uWn: { value: 0 }, uWk: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) }, uWq: { value: Array.from({ length: 24 }, () => new THREE.Vector2()) } };
     this.cityU = { tCity: { value: null }, uHub: { value: new THREE.Vector4(0, 0, 0, 2) } }; this.treeL = Math.round(Math.log2(this.S0 / 480));
     this.roots = FACES.map((_, f) => this.node(f, 0, 0, 0));
     if (a) {
@@ -477,7 +520,7 @@ export class Planet {
           vec3 L,Tr; scatter(uCamP,rd,max(s.x,0.0),s.y,14,L,Tr); gl_FragColor=vec4(L,1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
-          float lum=max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b)); gl_FragColor.a=clamp(max(1.0-dot(Tr,vec3(0.333)),lum*1.15),0.0,1.0); }` });
+          gl_FragColor.a=clamp(1.0-dot(Tr,vec3(0.333)),0.0,1.0); }` });
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), m); mesh.frustumCulled = false; mesh.renderOrder = 5; this.scene.add(mesh);
     }
     if (def.clouds) {
@@ -502,6 +545,7 @@ export class Planet {
   dir(f, u, v, out) { const [A, B, C] = FACES[f], a = Math.tan(u * Math.PI / 4), b = Math.tan(v * Math.PI / 4); return out.copy(C).addScaledVector(A, a).addScaledVector(B, b).normalize(); }
   uvOf(f, d) { const [A, B, C] = FACES[f], c = d.dot(C); return [Math.atan(d.dot(A) / c) * 4 / Math.PI, Math.atan(d.dot(B) / c) * 4 / Math.PI]; }
   height(d) { return heightAt(this.kind, this.R, d.x, d.y, d.z, this.off, this); }
+  bed(d) { return bedAt(this.kind, this.R, d.x, d.y, d.z, this.off, this); }
   node(f, l, x, y) {
     const s = 2 / 2 ** l, uv = new THREE.Vector3(-1 + x * s, -1 + y * s, s), c = this.dir(f, uv.x + s / 2, uv.y + s / 2, new THREE.Vector3());
     const h = l ? this.height(c) : 0, S = this.S0 / 2 ** l;
@@ -539,7 +583,7 @@ export class Planet {
       for (const k of n.kids) if (k.slot) k.used = this.eng.frame; // готовые ждут остальных: иначе их место отдавалось соседям и всё строилось заново по кругу
     } else { n.split = false; if (n.kids && !n.kids.some(k => k.slot || k.kids)) n.kids = null; }
     n.slot.mesh.geometry = this.eng.parts[n.slot.rough].part[mask]; n.slot.sea.geometry = this.eng.parts[0].part[mask]; n.slot.part = mask; n.slot.mesh.visible = true; n.slot.mesh.material.uniforms.uRel.value.subVectors(n.c, this.cam); n.slot.mesh.renderOrder = -1 / (1 + dist * 1e-3); /* ближние первыми: закрытые склоны не считаются */ n.slot.mesh.material.uniformsNeedUpdate = true; this.nodes++;
-    if (n.slot.wet) { const s = n.slot; s.sea.visible = true; s.sea.renderOrder = s.mesh.renderOrder * (s.wet === 2 ? 1.0001 : 0.9999); s.sea.material.uniformsNeedUpdate = true; }
+    if (n.slot.wet) { const s = n.slot; s.sea.visible = true; s.sea.userData.d = dist; s.sea.renderOrder = s.mesh.renderOrder * (s.wet === 2 ? 1.0001 : 0.9999); s.sea.material.uniformsNeedUpdate = true; }
   }
 }
 
@@ -568,7 +612,7 @@ export class Giant {
         vec2 fl=vec2(t2.r-0.5,t3.g-0.5)*vec2(0.010,0.0022)+(vec2(t3.r,t4.a)-0.5)*vec2(0.004,0.0012)*nr; c=sqrt(mapCol(tCol,uv+fl))*uA; vec3 dw=d+(t3.rga-0.5)*0.030; float ed=texture2D(tNoise,dw.yz*29.0).r*w.x+texture2D(tNoise,dw.zx*29.0).r*w.y+texture2D(tNoise,dw.xy*29.0).r*w.z; c*=1.0+nr*((t3.b-0.5)*0.10+(ed-0.5)*0.13);
         #endif
         float mu=dot(d,uSun), lit=smoothstep(-0.06,0.22,mu)*(0.25+0.75*max(mu,0.0)), nv=max(dot(d,V),0.0), q=dot(uSun,uN), k=-l/(abs(q)<1e-3?1e-3:q); if(k>0.0) lit*=1.0-0.75*ringA(length(d+uSun*k));
-        vec3 col=c*c*uSunCol*lit*0.80*(0.55+0.45*pow(nv,0.4))+c*0.006; col+=mix(uB,vec3(1.0),0.35)*uSunCol*pow(1.0-nv,3.5)*smoothstep(-0.25,0.35,mu)*0.30;
+        vec3 col=c*c*uSunCol*lit*0.80*(0.55+0.45*pow(nv,0.4))+c*0.006; { float ng=1.0-smoothstep(-0.16,0.30,mu); col+=c*c*vec3(0.030,0.042,0.070)*ng*(0.35+0.65*nv)+mix(uB,vec3(0.4,0.6,1.0),0.5)*ng*pow(1.0-nv,4.0)*0.030; } col+=mix(uB,vec3(1.0),0.35)*uSunCol*pow(1.0-nv,3.5)*smoothstep(-0.25,0.35,mu)*0.30;
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

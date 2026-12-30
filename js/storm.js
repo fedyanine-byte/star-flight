@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { KIND } from './heights.js';
+import { HOT } from './post.js';
 // Грозы: ночью или в сильный дождь и только там, где над землёй стоит облако. Молния - ломаная с ветвями, свет от неё ложится на землю, воду и облака.
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), MAX = 900;
 export class Storm {
@@ -9,10 +10,10 @@ export class Storm {
     this.u = { uO: { value: V() }, uI: { value: 0 }, uT: { value: V() }, uUp: { value: V() }, uW: { value: 1 }, tNoise: { value: eng.tex.noise } };
     const mat = (vertexShader, fragmentShader) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: this.u, vertexShader, fragmentShader });
     this.bolt = new THREE.Mesh(g, mat('uniform vec3 uO; attribute vec3 dir; attribute vec2 k; varying vec2 v; void main(){ vec3 p=uO+position; float d=length(p); vec3 s=normalize(cross(dir,p)); v=k; gl_Position=projectionMatrix*viewMatrix*vec4(p+s*k.x*max(7.0,d*0.011)*(0.35+0.65*k.y),1.); }',
-      'uniform float uI; varying vec2 v; void main(){ float a=abs(v.x), c=smoothstep(0.16,0.05,a), h=pow(1.0-a,3.0); gl_FragColor=vec4((vec3(3.0,3.2,3.6)*c+vec3(0.30,0.42,1.0)*h*0.8)*v.y*min(uI*1.6,1.3),1.); }'));
+      'uniform float uI; varying vec2 v; void main(){ float a=abs(v.x), c=smoothstep(0.16,0.05,a), h=pow(1.0-a,3.0); gl_FragColor=vec4((vec3(3.0,3.2,3.6)*c+vec3(0.30,0.42,1.0)*h*0.8)*v.y*min(uI*1.6,1.3),1.);' + HOT + '}'));
     // зарево в толще облаков вокруг верхушки
     this.glow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat('uniform vec3 uT,uUp; uniform float uW; varying vec2 q; void main(){ q=position.xy; vec3 r=normalize(cross(uUp,uT)); gl_Position=projectionMatrix*viewMatrix*vec4(uT+r*q.x*uW+uUp*q.y*uW*0.55,1.); }',
-      'uniform float uI; uniform vec3 uO; uniform sampler2D tNoise; varying vec2 q; void main(){ float r=length(q), n=texture2D(tNoise,q*vec2(0.10,0.16)+uO.xy*1e-5).r*0.6+texture2D(tNoise,q*vec2(0.31,0.5)).g*0.4; float a=pow(max(1.0-r,0.0),2.0)*smoothstep(0.25,0.75,n+0.35*(1.0-r)); gl_FragColor=vec4(vec3(0.34,0.40,0.62)*a*uI,1.); }'));
+      'uniform float uI; uniform vec3 uO; uniform sampler2D tNoise; varying vec2 q; void main(){ float r=length(q), n=texture2D(tNoise,q*vec2(0.10,0.16)+uO.xy*1e-5).r*0.6+texture2D(tNoise,q*vec2(0.31,0.5)).g*0.4; float a=pow(max(1.0-r,0.0),2.0)*smoothstep(0.25,0.75,n+0.35*(1.0-r)); gl_FragColor=vec4(vec3(0.34,0.40,0.62)*a*uI,1.);' + HOT + '}'));
     for (const m of [this.bolt, this.glow]) { m.frustumCulled = false; m.renderOrder = 9; m.visible = false; }
   }
   path(a, b, amp, w, out, depth = 0) { // дробление отрезка: каждая половина сдвигается вбок

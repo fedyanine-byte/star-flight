@@ -84,8 +84,8 @@ export class Sound {
   }
   // s: power, v, air 0..1, cave, chord - тональность, sea - доля воды вокруг, coast - близость берега, h - высота над морем
   update(s) {
-    if (!this.run()) return; const n = this.x.currentTime; if (n < this.next) return; this.next = n + 0.05; const S = (p, v, k = 0.15) => p.setTargetAtTime(v, n, k), w = clamp(Math.log10(Math.max(s.v, 1) / 3e5) / 6), a = s.air * Math.min(1, s.v / 900), wide = s.cave ? 0 : 1;
-    S(this.eng.gain, 0.13 + 0.36 * s.power * (0.45 + 0.55 * s.air)); S(this.engF.frequency, 90 + 420 * s.power + 300 * a); S(this.tone.gain, 0.010 + 0.04 * s.power); S(this.toneF.frequency, 150 + 420 * s.power); this.os.forEach((o, i) => S(o.frequency, (i === 2 ? 0.5 : 1) * (44 + 34 * s.power + 40 * w), 0.3));
+    if (!this.run()) return; const n = this.x.currentTime; if (n < this.next) return; this.next = n + 0.05; const S = (p, v, k = 0.15) => p.setTargetAtTime(v, n, k), w = clamp(Math.log10(Math.max(s.v, 1) / 3e5) / 6), a = s.air * Math.min(1, s.v / 900), wide = s.cave || s.deep ? 0 : 1;
+    S(this.eng.gain, 0.13 + 0.36 * s.power * (0.45 + 0.55 * s.air)); S(this.engF.frequency, s.deep ? 70 + 90 * s.power : 90 + 420 * s.power + 300 * a); S(this.tone.gain, 0.010 + 0.04 * s.power); S(this.toneF.frequency, 150 + 420 * s.power); this.os.forEach((o, i) => S(o.frequency, (i === 2 ? 0.5 : 1) * (44 + 34 * s.power + 40 * w), 0.3));
     S(this.warp.gain, 0.11 * w); S(this.warpF.frequency, 500 + 2600 * w, 0.4); S(this.wo[0].frequency, 80 + 130 * w, 0.4); S(this.wo[1].frequency, 121 + 194 * w, 0.4);
     // порывы: три независимых медленных блуждания
     this.gust.forEach((g, i) => { if (n > this.gt[i]) { this.gt[i] = n + rnd(0.5, [3.5, 1.6, 2.6][i]); this.gg[i] = R() ** 1.4; } this.gust[i] += (this.gg[i] - g) * [0.035, 0.09, 0.05][i]; });
@@ -94,7 +94,7 @@ export class Sound {
     { const r = (s.rain || 0) * wide; S(this.rainG[0].gain, 0.55 * r * (0.85 + 0.3 * g1), 0.5); S(this.rainG[1].gain, 0.40 * r * (0.7 + 0.6 * g0), 0.5); }
     // море тише с высотой, прибой слышен у берега
     const near = s.air * wide * Math.exp(-Math.max(0, s.h) / 420); S(this.surfG[1].gain, 0.72 * near * s.coast, 0.4); S(this.surfG[0].gain, 0.5 * near * s.sea * (1 - 0.6 * s.coast), 0.4); S(this.sky.gain, wide * clamp(s.air * 1.4), 0.3);
-    S(this.music.gain, 0.27 - 0.09 * s.air, 1); S(this.wet.gain, s.cave ? 0.9 : 0.3, 0.5); if (this.mu) this.compose(n, s.chord); if (s.cave && R() < 0.07) this.ping(900 + R() * 1900, 0.03 + R() * 0.04, 0.5 + R());
+    S(this.music.gain, s.deep ? 0.12 : 0.27 - 0.09 * s.air, 1); S(this.wet.gain, s.cave || s.deep ? 0.9 : 0.3, 0.5); if (s.deep && R() < 0.10) this.ping(240 + R() * 420, 0.02 + R() * 0.02, 0.18 + R() * 0.2); if (this.mu) this.compose(n, s.chord); if (s.cave && R() < 0.07) this.ping(900 + R() * 1900, 0.03 + R() * 0.04, 0.5 + R());
   }
 }
 document.addEventListener('visibilitychange', () => { const s = Sound.i; if (!s?.x) return; document.hidden ? s.x.suspend() : s.any && s.x.resume(); });

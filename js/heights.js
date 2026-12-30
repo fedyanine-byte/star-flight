@@ -2,8 +2,8 @@
 // Сверка: __game.checkHeights(). Вход - единичный вектор направления, выход - метры.
 // Центры Гранд-Каньона и Эвереста (км) и оси на восток и на север
 const place = (lat, lon) => { const a = lat * Math.PI / 180, b = lon * Math.PI / 180, S = Math.sin, C = Math.cos; return { c: [160 * C(a) * C(b), 160 * S(a), -160 * C(a) * S(b)], e: [-S(b), 0, -C(b)], n: [-S(a) * C(b), C(a), S(a) * S(b)] }; };
-export const CAN = place(36.1, -112.1), EVE = place(27.988, 86.925); const v3 = a => `vec3(${a.map(x => x.toFixed(7)).join(',')})`;
-export const MARKS = `const vec3 CC=${v3(CAN.c)}, CE=${v3(CAN.e)}, CN=${v3(CAN.n)}, EC=${v3(EVE.c)}, EE=${v3(EVE.e)}, EN=${v3(EVE.n)};
+export const CAN = place(36.1, -112.1), EVE = place(27.988, 86.925), EGY = place(28.6, 25.6); const v3 = a => `vec3(${a.map(x => x.toFixed(7)).join(',')})`;
+export const MARKS = `const vec3 CC=${v3(CAN.c)}, CE=${v3(CAN.e)}, CN=${v3(CAN.n)}, EC=${v3(EVE.c)}, EE=${v3(EVE.e)}, EN=${v3(EVE.n)}, GC=${v3(EGY.c)};
 float canyon(float x, float y){ float s = 1.265*cos(x*1.15)+1.125*cos(x*2.5+1.0); return abs(y-1.1*sin(x*1.15)-0.45*sin(x*2.5+1.0))/sqrt(1.0+s*s); }`;
 export const KIND = { ICE: 0, MOON: 1, EARTH: 2, DESERT: 3, LAVA: 4, SEA: 5, GAS: 6, REAL: 7 };
 
@@ -119,8 +119,9 @@ float marks(vec3 p, float h, int lod){
     float D = canyon(x,y)+0.34*n3(p/1.1,41u)+ss(3.6,5.2,abs(x))*1.3; if(lod == 0) D += 0.13*n3(p/0.4,42u)+0.03*n3(p/0.11,43u);
     float z = clamp((1.15-D)/1.02,0.0,1.0)*6.0, f = z-floor(z), st = (floor(z)+0.2*f+0.8*ss(0.5,0.92,f))/6.0, H = 1330.0+45.0*n3(p/1.6,44u)-1000.0*st; if(lod == 0) H += 5.0*n3(p/0.06,45u)*ss(5.9,5.2,z); h = mix(h,H,w); } }
   q = p-EC; if(dot(q,q) < 27.0){ vec2 v = vec2(dot(q,EE),dot(q,EN)); float r = length(v), w = 1.0-ss(2.8,5.0,r); if(w > 0.0){
-    v += (vec2(n3(p/0.6,51u),n3(p/0.6,52u))*0.15+(lod == 0 ? vec2(n3(p/0.16,53u),n3(p/0.16,54u))*0.045 : vec2(0.0)))*ss(0.0,0.7,r);
-    float H = eve(v), x1 = eve(v+vec2(0.12,0.0)), x0 = eve(v-vec2(0.12,0.0)), y1 = eve(v+vec2(0.0,0.12)), y0 = eve(v-vec2(0.0,0.12)); vec3 g = (EE*(x1-x0)+EN*(y1-y0))/0.24; gCr = length(vec2(x1+x0-2.0*H,y1+y0-2.0*H))/0.12; H += ss(0.0,0.35,r)*1.15*gullies(p,g,1.25,lod > 0 ? 3 : 6); if(lod == 0) H += 12.0*n3(p/0.07,56u)*ss(0.02,0.4,r); h = mix(h,max(h,H),w); } }
+    v += (vec2(n3(p/0.6,51u),n3(p/0.6,52u))*0.24+(lod == 0 ? vec2(n3(p/0.16,53u),n3(p/0.16,54u))*0.045 : vec2(0.0)))*ss(0.0,0.7,r);
+    float H = eve(v), x1 = eve(v+vec2(0.12,0.0)), x0 = eve(v-vec2(0.12,0.0)), y1 = eve(v+vec2(0.0,0.12)), y0 = eve(v-vec2(0.0,0.12)); vec3 g = (EE*(x1-x0)+EN*(y1-y0))/0.24; gCr = length(vec2(x1+x0-2.0*H,y1+y0-2.0*H))/0.12; H += ss(0.0,0.35,r)*1.15*gullies(p,g,1.25,lod > 0 ? 3 : 6); H += ss(0.06,0.8,r)*430.0*(ridged(p/1.9,lod > 0 ? 3 : 6)-1.0); if(lod == 0) H += 12.0*n3(p/0.07,56u)*ss(0.02,0.4,r); h = mix(h,max(h,H),w); } }
+  q = p-GC; if(dot(q,q) < 16.0){ float r = length(q); h = mix(h,105.0+mix(1.6,9.0,ss(0.9,1.9,r))*n3(p/0.40,61u)+(lod == 0 ? 0.5*n3(p/0.09,62u) : 0.0),1.0-ss(2.2,3.9,r)); } // плато пирамид
   return h;
 }
 vec2 hEarth(vec3 p, int lod){
@@ -255,9 +256,11 @@ export const canyonY = x => 1.1 * Math.sin(x * 1.15) + 0.45 * Math.sin(x * 2.5 +
 function marks(x, y, z, h) {
   let M = CAN, a = x - M.c[0], b = y - M.c[1], c = z - M.c[2], d = a * a + b * b + c * c; const n = (k, s) => n3(x / k, y / k, z / k, s);
   if (d < 42) { const u = a * M.e[0] + b * M.e[1] + c * M.e[2], v = a * M.n[0] + b * M.n[1] + c * M.n[2], w = 1 - ss(4.2, 6, Math.hypot(u, v)); if (w > 0) { const s = 1.265 * Math.cos(u * 1.15) + 1.125 * Math.cos(u * 2.5 + 1), D = Math.abs(v - canyonY(u)) / Math.sqrt(1 + s * s) + 0.34 * n(1.1, 41) + ss(3.6, 5.2, Math.abs(u)) * 1.3 + 0.13 * n(0.4, 42) + 0.03 * n(0.11, 43), q = clamp((1.15 - D) / 1.02, 0, 1) * 6, f = q - Math.floor(q), st = (Math.floor(q) + 0.2 * f + 0.8 * ss(0.5, 0.92, f)) / 6; h += (1330 + 45 * n(1.6, 44) - 1000 * st + 5 * n(0.06, 45) * ss(5.9, 5.2, q) - h) * w; } return h; }
-  M = EVE; a = x - M.c[0]; b = y - M.c[1]; c = z - M.c[2]; d = a * a + b * b + c * c; if (d < 27) { let u = a * M.e[0] + b * M.e[1] + c * M.e[2], v = a * M.n[0] + b * M.n[1] + c * M.n[2]; const r = Math.hypot(u, v), w = 1 - ss(2.8, 5, r); if (w > 0) { const k = ss(0, 0.7, r); u += (n(0.6, 51) * 0.15 + n(0.16, 53) * 0.045) * k; v += (n(0.6, 52) * 0.15 + n(0.16, 54) * 0.045) * k; const E = (u, v) => Math.max(pk(u, v, 5350, 1.75), pk(u - 0.9, v + 1.25, 4960, 2.4), pk(u + 0.9, v + 1.3, 4620, 0.6)), H0 = E(u, v), x1 = E(u + 0.12, v), x0 = E(u - 0.12, v), y1 = E(u, v + 0.12), y0 = E(u, v - 0.12), gx = (x1 - x0) / 0.24, gy = (y1 - y0) / 0.24, H = H0 + ss(0, 0.35, r) * 1.15 * gullies(x, y, z, [M.e[0] * gx + M.n[0] * gy, M.e[1] * gx + M.n[1] * gy, M.e[2] * gx + M.n[2] * gy, Math.hypot(x1 + x0 - 2 * H0, y1 + y0 - 2 * H0) / 0.12], 1.25, 6) + 12 * n(0.07, 56) * ss(0.02, 0.4, r); h += (Math.max(h, H) - h) * w; } }
+  M = EVE; a = x - M.c[0]; b = y - M.c[1]; c = z - M.c[2]; d = a * a + b * b + c * c; if (d < 27) { let u = a * M.e[0] + b * M.e[1] + c * M.e[2], v = a * M.n[0] + b * M.n[1] + c * M.n[2]; const r = Math.hypot(u, v), w = 1 - ss(2.8, 5, r); if (w > 0) { const k = ss(0, 0.7, r); u += (n(0.6, 51) * 0.24 + n(0.16, 53) * 0.045) * k; v += (n(0.6, 52) * 0.24 + n(0.16, 54) * 0.045) * k; const E = (u, v) => Math.max(pk(u, v, 5350, 1.75), pk(u - 0.9, v + 1.25, 4960, 2.4), pk(u + 0.9, v + 1.3, 4620, 0.6)), H0 = E(u, v), x1 = E(u + 0.12, v), x0 = E(u - 0.12, v), y1 = E(u, v + 0.12), y0 = E(u, v - 0.12), gx = (x1 - x0) / 0.24, gy = (y1 - y0) / 0.24, H = H0 + ss(0, 0.35, r) * 1.15 * gullies(x, y, z, [M.e[0] * gx + M.n[0] * gy, M.e[1] * gx + M.n[1] * gy, M.e[2] * gx + M.n[2] * gy, Math.hypot(x1 + x0 - 2 * H0, y1 + y0 - 2 * H0) / 0.12], 1.25, 6) + ss(0.06, 0.8, r) * 430 * (ridged(x / 1.9, y / 1.9, z / 1.9, 6) - 1) + 12 * n(0.07, 56) * ss(0.02, 0.4, r); h += (Math.max(h, H) - h) * w; } }
+  a = x - EGY.c[0]; b = y - EGY.c[1]; c = z - EGY.c[2]; d = a * a + b * b + c * c; if (d < 16) { const r = Math.sqrt(d); h += (105 + (1.6 + 7.4 * ss(0.9, 1.9, r)) * n(0.40, 61) + 0.5 * n(0.09, 62) - h) * (1 - ss(2.2, 3.9, r)); }
   return h;
 }
+let BED = false; // просим у водного мира дно вместо глади
 const H = [
   (x, y, z) => { const n = (k, s) => n3(x / k, y / k, z / k, s);
     const c = n(42, 1) + 0.5 * n(20, 2) + 0.25 * n(9.7, 3), a = x + 1.5 * n(8, 4), b = y + 1.5 * n(8, 5), d = z + 1.5 * n(8, 6);
@@ -283,11 +286,11 @@ const H = [
     hot = Math.max(hot, ss(12, -12, h + 180)); h = Math.max(h, -180); const k = ss(0.024, 0.006, Math.abs(n3(a / 5, b / 5, d / 5, 8))) * (1 - m * 0.8); h -= 25 * k * (1 - hot); hot = Math.max(hot, k);
     return h + (1 - hot) * (7 * n(1 / 5, 13) + 1.6 * n(1 / 21, 14)); },
   (x, y, z, P) => { const n = (k, s) => n3(x / k, y / k, z / k, s), c = n(36, 1) + 0.55 * n(15, 2) + 0.3 * n(6, 3) - 0.12;
-    if (P?.real?.[0] < 0) return 0; if (P?.real) { const t = c + 0.32; return Math.max(0, t < 0 ? 0 : 46 * ss(0, 0.16, t) + 30 * t); }
+    if (P?.real?.[0] < 0) return BED ? -70 : 0; if (P?.real) { const t = c + 0.32; return Math.max(BED ? -1e9 : 0, t < 0 ? BED ? t * 420 : 0 : 46 * ss(0, 0.16, t) + 30 * t); }
     let h = c * 420 + 900 * ss(0.15, 0.7, c) * rg(x, y, z, 4, 10, 9), sp = 0; const j = 0.16 * n(0.55, 16);
     cells(x / 5.2 + 3.5, y / 5.2 + 3.5, z / 5.2 + 3.5, 61, (D, r, g, t) => { if (g > 0.4) sp = Math.max(sp, ss(1, 0.60, D / (0.10 + 0.12 * r) + j) * (400 + 1500 * t)); });
     if (h > 10) h += ss(10, 130, h) * Math.max(gullies(x, y, z, grad(mSea, x, y, z), 1.8, 6), -0.7 * h);
-    h += sp * ss(-0.75, -0.25, c); h += 14 * n(0.5, 4) + ss(5, 60, h) * (9 * n(1 / 4, 13) + 2 * n(1 / 17, 14)); return Math.max(h, 0); },
+    h += sp * ss(-0.75, -0.25, c); h += 14 * n(0.5, 4) + ss(5, 60, h) * (9 * n(1 / 4, 13) + 2 * n(1 / 17, 14)); return Math.max(h, BED ? -1e9 : 0); },
   () => 0,
   (x, y, z, P) => { const n = (k, s) => n3(x / k, y / k, z / k, s), [A, B, C, D] = P.real; let h = mReal(x, y, z, P), dn = 1; if (B > 0) h += B * craters(x, y, z, 0, P.s0);
     if (D > 0) { const g = grad(mReal, x, y, z, P), L = Math.hypot(g[0], g[1], g[2]); h += gullies(x, y, z, g, 2, 6); dn = ss(420, 160, L); h += (1 - dn) * (12 * n(1 / 2.4, 31) + 4 * n(1 / 8, 32) + 1.4 * n(1 / 29, 33)); }
@@ -323,4 +326,6 @@ function dune(x, y, z) {
 export function earthE(x, y, z, P) { const n = (k, s) => n3(x / k, y / k, z / k, s), e = mapAt(P.map, x, y, z); return e + (0.45 * n(1.7, 3) + 0.35 * n(0.5, 4) + 0.12 * n(0.13, 5)) * (6 + 0.16 * Math.min(Math.abs(e), 400)); }
 // d - единичный вектор, R - радиус в метрах, o - сдвиг узора в целых километрах (своя планета из той же формулы)
 const O0 = [0, 0, 0];
+// Дно под водой в метрах, не глубже 70, как в вершинном шейдере planet.js
+export function bedAt(kind, R, x, y, z, o = O0, P) { const k = R / 1000, X = x * k + o[0], Y = y * k + o[1], Z = z * k + o[2]; let h; if (kind === 2) h = earthE(X, Y, Z, P) * 0.55; else { BED = true; h = H[kind](X, Y, Z, P); BED = false; } return Math.max(h, -70); }
 export const heightAt = (kind, R, x, y, z, o = O0, P) => { const k = R / 1000; return H[kind](x * k + o[0], y * k + o[1], z * k + o[2], P); };

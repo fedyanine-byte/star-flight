@@ -67,8 +67,8 @@ export function makeFlyer(time) {
   // Четыре мотогондолы и крылья на поворотных узлах: в космосе раскрываются крестом, в сверхсвете складываются назад
   const plumeMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uP: { value: .5 }, uTime: time, uW: { value: 0 } },
     vertexShader: 'uniform float uP,uW; varying vec2 vU; varying vec3 vN, vV; void main(){ vU=uv; vec3 p=position; p.z*=0.7+uP*2.6*(1.0-0.35*uW); vec4 m=modelViewMatrix*vec4(p,1.); vN=normalize(normalMatrix*normal); vV=normalize(-m.xyz); gl_Position=projectionMatrix*m; }',
-    fragmentShader: `uniform float uP,uTime,uW; varying vec2 vU; varying vec3 vN,vV; void main(){ float t=vU.y, f=pow(abs(dot(normalize(vN),vV)),1.6), d=0.70+0.30*sin(t*46.0-uTime*34.0)*uP;
-      vec3 c=mix(mix(vec3(0.9,1.8,3.8),vec3(1.5,0.85,0.75),uW),mix(vec3(0.12,0.45,2.2),vec3(0.80,0.31,0.27),uW),smoothstep(0.0,0.45,t)); float a=f*pow(1.0-t,1.7)*d*(0.35+uP*0.9)*(1.0-0.58*uW); gl_FragColor=vec4(c*a,1.0);
+    fragmentShader: `uniform float uP,uTime,uW; varying vec2 vU; varying vec3 vN,vV; void main(){ float t=vU.y, f=pow(clamp(abs(dot(vN/max(length(vN),1e-4),vV)),1e-4,1.0),1.6), d=0.70+0.30*sin(t*46.0-uTime*34.0)*uP;
+      vec3 c=mix(mix(vec3(0.9,1.8,3.8),vec3(1.5,0.85,0.75),uW),mix(vec3(0.12,0.45,2.2),vec3(0.80,0.31,0.27),uW),smoothstep(0.0,0.45,t)); float a=f*pow(clamp(1.0-t,0.0,1.0),1.7)*d*(0.35+uP*0.9)*(1.0-0.58*uW); gl_FragColor=vec4(c*a,1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { KIND, hash, n3, ss, clamp } from './heights.js';
 import { ATMO, FACE_GLSL, HAT, MAPCOL } from './planet.js';
+import { HOT } from './post.js';
 // Леса и города. Дерево или дом - копия одной заготовки; место, высоту грунта и вид каждой копии считает видеокарта
 // по той же текстуре высот, по которой рисуется земля. Участки домов повторены в JS (lot), чтобы корабль не летал сквозь стены.
 const LOTS = 32, TREES = 42, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -27,7 +28,7 @@ const TAIL = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\
 
 // ---------- Деревья ----------
 const TREE_VS = /* glsl */`${ATMO} ${FACE_GLSL} ${HAT} ${MAPCOL.replace(/vec3 mapCol[\s\S]*/, '')} ${CITY_GLSL} ${HEAD}
-uniform highp sampler2D tN; uniform sampler2D tNoise, tCol; uniform vec3 uTintA, uDet; uniform float uCnt; attribute vec2 k; varying vec3 vN, vC, vUp, vRel, vQ; varying float vAo, vGl; // k: порода и часть (0 ствол, 1 крона)
+uniform highp sampler2D tN; uniform sampler2D tNoise, tCol; uniform vec3 uTintA, uTintC, uTintD, uDet; uniform float uCnt; attribute vec2 k; varying vec3 vN, vC, vUp, vRel, vQ; varying float vAo, vGl; // k: порода и часть (0 ствол, 1 крона)
 void main(){
   int id = (gl_InstanceID*605)%${TREES * TREES}; ivec2 ij = ivec2(id%${TREES}, id/${TREES}); vec3 r = r3(lh(ivec3(uLo+ij,uF+11))), q = r3(lh(ivec3(uLo+ij,uF+23)));
   vec2 g = (vec2(ij)+0.1+0.8*r.xy)/${TREES}.0; vec2 hx = hAx(g); if(hx.r < 2.5 || hx.g <= 0.0) GONE
@@ -50,6 +51,9 @@ void main(){
 #else
   big = q.z > 0.965 ? 2.9 : 1.0; leaf = mix(leaf,mix(uTintA.brg*0.9,uTintA.gbr*1.1,step(0.5,rgn)),smoothstep(0.10,0.02,abs(rgn-0.5))*step(0.45,q.y)*0.75); // великаны над пологом и поляны другого цвета
 #endif
+#ifdef BLOOM
+  cone = step(0.88,q.x); leaf = mix(uTintA*0.8,mix(uTintC,uTintD,smoothstep(0.44,0.56,rgn+(q.y-0.5)*0.16))*0.95,step(q.y,0.80)); // рощи в цвету
+#endif
   float cd = 0.0;
 #ifdef CITY
   cd = cityDen(d); veg *= 1.0-0.93*smoothstep(0.04,0.16,cd);
@@ -65,8 +69,13 @@ void main(){
 }`;
 const TREE_FS = /* glsl */`${ATMO} ${LIT} uniform sampler2D tNoise; varying vec3 vN, vC, vUp, vRel, vQ; varying float vAo, vGl; void main(){ float far = smoothstep(500.0,1400.0,length(vRel)); vec3 l = (texture2D(tNoise,vQ.xz/7.0).rga+texture2D(tNoise,vQ.yz/7.0).gra-1.0); // листва: пятна света и тени
   float m = mix(clamp(0.62+l.x*1.5,0.25,1.5),0.80,far); vec3 c = lit(vC*(0.55+0.45*vAo)*m,normalize(normalize(vN)+l*1.1*(1.0-far)),vUp,vRel,0.45,vAo);
+#ifdef BLOOM
+  #define GLO vC*2.6
+#else
+  #define GLO mix(vec3(0.05,0.75,1.0),vec3(0.85,0.18,1.0),step(0.55,fract(vC.r*37.0)))
+#endif
 #if KIND == 5
-  { float nt = smoothstep(0.10,-0.10,dot(vUp,uSun)), s = smoothstep(0.62,0.80,texture2D(tNoise,vQ.xz/13.0+vQ.yy/17.0).b*0.6+texture2D(tNoise,vQ.yz/5.0).r*0.4); c += mix(vec3(0.05,0.75,1.0),vec3(0.85,0.18,1.0),step(0.55,fract(vC.r*37.0)))*nt*(0.035+vGl*0.07+s*(0.35+0.9*vGl))*(0.3+0.7*vAo)*(0.8+0.2*sin(uTime*0.7+vQ.x*0.1)); } // ночью чужой лес светится
+  { float nt = smoothstep(0.10,-0.10,dot(vUp,uSun)), s = smoothstep(0.62,0.80,texture2D(tNoise,vQ.xz/13.0+vQ.yy/17.0).b*0.6+texture2D(tNoise,vQ.yz/5.0).r*0.4); c += GLO*nt*(0.035+vGl*0.07+s*(0.35+0.9*vGl))*(0.3+0.7*vAo)*(0.8+0.2*sin(uTime*0.7+vQ.x*0.1)); } // ночью чужой лес светится
 #endif
   OUT(c) ${TAIL}`;
 function treeGeo(near) {
@@ -150,7 +159,7 @@ void main(){ vec3 r = r3(lh(ivec3(uLo+gl_VertexID,uF+31))), q = r3(lh(ivec3(uLo.
   vec2 g = ew ? vec2(s,c) : vec2(c,s); vec3 d = faceDir(g); if(cityDen(d) < 0.12+0.5*q.z) GONE
   vec3 rel = uRel+d*(uR+hAt(g)+30.0+floor(r.z*5.0)*42.0)-uPC; float D = length(rel); vec3 mv = (ew ? faceDir(g+vec2(0.01,0.0)) : faceDir(g+vec2(0.0,0.01)))-d; float to = -dot(normalize(mv),rel/D)*dirn;
   air(rel); float a = smoothstep(uS*3.5,uS*2.0,D); vC = (to > 0.0 ? vec3(2.2,2.3,2.6) : vec3(2.6,0.28,0.12))*a*(0.25+0.75*smoothstep(0.14,-0.05,dot(d,uSun)))*vTr; gl_PointSize = clamp(uPx*5.0/D,1.6,9.0); gl_Position = projectionMatrix*viewMatrix*vec4(rel,1.0); }`;
-const CAR_FS = 'varying vec3 vC; void main(){ float r=length(gl_PointCoord-0.5)*2.0; gl_FragColor=vec4(vC*pow(max(1.0-r,0.0),1.5),1.0); }';
+const CAR_FS = 'varying vec3 vC; void main(){ float r=length(gl_PointCoord-0.5)*2.0; gl_FragColor=vec4(vC*pow(max(1.0-r,0.0),1.5),1.0);' + HOT + '}';
 
 function adsTexture() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 2048; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -206,11 +215,11 @@ export class Flora {
   }
   mat(type, P) {
     const e = this.eng, u = { ...this.uK, uFl: { value: e.flash }, uTime: e.time, tNoise: { value: e.tex.noise }, tAds: { value: this.ads }, uPx: this.uPx, uCnt: { value: 1 }, uTot: { value: 1 }, uRel: { value: V() }, uDet: { value: V() }, uLo: { value: new THREE.Vector2() }, uF: { value: 0 } }; for (const k of ['tH', 'tN', 'tS', 'uPC', 'uFA', 'uFB', 'uFC', 'uUV', 'uS']) u[k] = { value: null };
-    const defines = { KIND: P.kind }; if (e.flin) defines.FLIN = 1; if (P.cityMode) defines.CITY = P.cityMode; const [vertexShader, fragmentShader] = type === 'bld' ? [BLD_VS, BLD_FS] : type === 'car' ? [CAR_VS, CAR_FS] : [TREE_VS, TREE_FS];
+    const defines = { KIND: P.kind }; if (e.flin) defines.FLIN = 1; if (P.cityMode) defines.CITY = P.cityMode; if (P.bloom) defines.BLOOM = 1; const [vertexShader, fragmentShader] = type === 'bld' ? [BLD_VS, BLD_FS] : type === 'car' ? [CAR_VS, CAR_FS] : [TREE_VS, TREE_FS];
     const m = new THREE.ShaderMaterial({ defines, uniforms: { ...u, ...P.uniforms, ...P.cityU }, vertexShader, fragmentShader, side: THREE.DoubleSide }); if (type === 'car') Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); return m;
   }
   put(type, geo, P, n, per) {
-    const key = type + P.kind + (P.cityMode || 0), a = this.pool[key] ||= [], fr = this.eng.frame; let e = a.find(q => q.n === n && q.fr !== fr) || a.find(q => q.fr < fr - 1);
+    const key = type + P.kind + (P.cityMode || 0) + (P.bloom ? 'b' : ''), a = this.pool[key] ||= [], fr = this.eng.frame; let e = a.find(q => q.n === n && q.fr !== fr) || a.find(q => q.fr < fr - 1);
     if (!e) { const m = this.mat(type, P); if (type === 'bld') { const g = new THREE.InstancedBufferGeometry(); g.setIndex(geo.index); for (const k of ['position', 'normal', 'tier']) g.setAttribute(k, geo.attributes[k]); g.setAttribute('iid', new THREE.InstancedBufferAttribute(new Float32Array(LOTS * LOTS), 1).setUsage(THREE.DynamicDrawUsage)); geo = g; }
       e = type === 'car' ? new THREE.Points(geo, m) : new THREE.Mesh(geo, m); e.frustumCulled = false; e.matrixAutoUpdate = false; a.push(e); }
     e.fr = fr; if (type === 'tree') { const k = Math.min(1, Math.max(0.3, n.S * 1.3 / Math.max(1, n.c.distanceTo(P.cam)))), g = (e.gs ||= new Map()); if (!g.has(geo)) { const c = new THREE.InstancedBufferGeometry(); for (const a in geo.attributes) c.setAttribute(a, geo.attributes[a]); g.set(geo, c); } geo = g.get(geo); geo.instanceCount = Math.ceil(TREES * TREES * k); e.material.uniforms.uCnt.value = k; } // вдали деревьев меньше, но они чуть крупнее
