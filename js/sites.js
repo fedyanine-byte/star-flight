@@ -75,7 +75,7 @@ vec3 n0=normalize(vNl), bw=pow(abs(n0),vec3(4.)); bw/=bw.x+bw.y+bw.z; float dl=l
   spot(P, p, k = 1.25) { for (const it of this.items) if (it.P === P && it.col.length && p.distanceTo(it.pos) < it.R * k) return it; return null; }
   gap(it, p) { this.w.subVectors(p, it.pos).applyQuaternion(it.iq); let g = 1e9; for (const c of it.col) { const d = c.gap(this.w); if (d < g) g = d; } return g; }
   // Выталкивает корабль из камня. p - относительно центра планеты
-  bump(P, p, m = 8) {
+  bump(P, p, m = 6.5) {
     const it = this.spot(P, p); if (!it) return false; const g = this.gap(it, p); if (g >= m) return false; const e = 1.5, n = V(), q = V(); for (const k of ['x', 'y', 'z']) { q.copy(p); q[k] += e; const a = this.gap(it, q); q[k] -= 2 * e; n[k] = a - this.gap(it, q); } if (n.lengthSq() < 1e-6) n.copy(it.d); p.addScaledVector(n.normalize(), Math.min(m - g, 25)); return true;
   }
   sunT(P, mu) { const a = P.atm; if (!a) return [1, 1, 1]; const h = a.H, o = mu > -0.02 ? h / (Math.max(mu, 0) + Math.exp(-Math.max(mu, 0) * 5) / Math.sqrt(1.5708 / h)) : h * 8; return a.beta.map(b => Math.exp(-(b + a.mie) * o)); }

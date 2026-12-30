@@ -13,7 +13,7 @@ const WRECK = { c: new THREE.Color(0.10, 0.10, 0.11), m: 0.45 }; // обломк
 // идут мимо с той же логарифмической псевдоскоростью, что и пыль, иначе их не разглядеть.
 export class Combat {
   constructor(scene, low, sound) {
-    this.sound = sound; this.n = low ? 84 : 190; this.kills = 0; this.shots = 0; this.heat = 0; this.fireT = 0; this.gun = 0; this.shake = 0; this.dens = 0; this.on = []; this.later = []; this.targets = [];
+    this.sound = sound; this.n = low ? 84 : 190; this.kills = 0; this.shots = 0; this.power = 100; this.idle = 0; this.jam = false; this.fireT = 0; this.gun = 0; this.shake = 0; this.dens = 0; this.on = []; this.later = []; this.targets = [];
     const mat = this.mat = new THREE.MeshStandardMaterial({ map: detail.lum.value, bumpMap: detail.lum.value, bumpScale: 5, roughness: 0.95, metalness: 0.08 }); this.low = low;
     this.kinds = [0, 1, 2, 3].map(i => { const m = new THREE.InstancedMesh(rockGeometry(3 + i, low ? 6 : 11, 0.4), mat, this.n + 1); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.frustumCulled = false; m.count = 0; scene.add(m); return m; });
     this.rocks = Array.from({ length: this.n }, (_, i) => ({ k: i % 4, p: V(), v: V(), ax: V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), a: 0, w: rnd(-0.35, 0.35), r: 8, z: 0, hp: 1, live: false, c: new THREE.Color() })); this.chips = Array.from({ length: low ? 60 : 140 }, () => ({ t: 0, p: V(), v: V(), ax: V(0, 1, 0), a: 0, w: 0, r: 1, k: 0, c: new THREE.Color() })); this.ci = 0;
@@ -78,7 +78,9 @@ export class Combat {
     for (const l of this.later) { l.p.addScaledVector(drift, dt); if ((l.t -= dt) <= 0) this.burst(l.p, l.r, V(), WRECK); } this.later = this.later.filter(l => l.t > 0);
     this.missiles(o);
     // Огонь
-    this.fireT -= dt; if (o.firing && this.fireT <= 0 && o.canFire) { this.fireT = 0.13; this.fire(o.flyer, o.ship, o.f, drift); } let nb = 0;
+    // Перегрев: сто выстрелов подряд опустошают заряд, каждая секунда паузы возвращает десятую часть. С нуля пушки молчат, пока не наберут 10%
+    this.idle += dt; if (this.idle > 0.3) { this.power = Math.min(100, this.power + 10 * dt); if (this.power >= 10) this.jam = false; }
+    this.fireT -= dt; if (o.firing && this.fireT <= 0 && o.canFire && !this.jam) { this.fireT = 0.13; this.idle = 0; if (--this.power < 1) { this.power = 0; this.jam = true; } this.fire(o.flyer, o.ship, o.f, drift); } let nb = 0;
     for (const b of this.bolts) if (b.t > 0) {
       b.t -= dt; const L = BOLT * dt; let hit = null, ht = L + 14; for (const r of this.rocks) { if (!r.live || r.z < 0.4) continue; this.a.subVectors(r.p, b.p); const al = this.a.dot(b.d); if (al < -r.r || al > ht + r.r) continue; const d2 = this.a.lengthSq() - al * al, R = r.r * 0.95 + 1.5; if (d2 < R * R) { const t = al - Math.sqrt(R * R - d2); if (t < ht) { ht = t; hit = r; } } }
       let tg = null; for (const t of this.targets) { const s = t.ray(b.p, b.d, Math.min(ht, L + 14)); if (s !== null && s < ht) { ht = s; tg = t; } } if (tg) { b.p.addScaledVector(b.d, Math.max(0, ht)); b.t = 0; this.burst(b.p, 3.6, V(), 0); this.sound.boom(0.14, b.p.length()); tg.hit(b.p.clone()); continue; }
@@ -116,7 +118,7 @@ export class Combat {
     }
     this.mis = this.mis.filter(m => !m.end); this.mm.count = n; this.mm.instanceMatrix.needsUpdate = true;
   }
-  clear() { this.mis.length = 0; this.ammo = 4; for (const L of [this.parts, this.chips, this.bolts]) for (const o of L) o.t = 0; for (const r of this.rocks) { r.live = false; r.fresh = true; } this.later.length = 0; this.shake = 0; }
+  clear() { this.mis.length = 0; this.ammo = 4; this.power = 100; this.jam = false; for (const L of [this.parts, this.chips, this.bolts]) for (const o of L) o.t = 0; for (const r of this.rocks) { r.live = false; r.fresh = true; } this.later.length = 0; this.shake = 0; }
   split(h) { let k = 0; for (const r of this.rocks) if (!r.live && k < 3) { this.spawn(r, null, false); r.p.copy(h.p).add(this.a.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(h.r * 0.7)); r.v.copy(this.a).multiplyScalar(1.1).add(h.v); r.r = h.r * rnd(0.28, 0.45); r.hp = 1; r.z = 1; r.c.copy(h.c); r.fresh = false; k++; } }
 }
 
