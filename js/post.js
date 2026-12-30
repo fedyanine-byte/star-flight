@@ -53,13 +53,13 @@ export class Post {
   }
   resize() {
     const s = this.r.getDrawingBufferSize(this.size); if (s.x === this.w && s.y === this.h) return; const gl = this.gl, st = this.r.state, w = this.w = s.x, h = this.h = s.y, o = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
-    this.free(); this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); this.out = new THREE.WebGLRenderTarget(w, h, this.low ? o : { ...o, depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); if (!this.low) this.ao = new THREE.WebGLRenderTarget(w >> 1, h >> 1, o); this.r.initRenderTarget(this.out);
+    this.free(); this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); this.out = new THREE.WebGLRenderTarget(w, h, this.low ? o : { ...o, depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); if (!this.low) this.ao = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), o); this.r.initRenderTarget(this.out);
     let n = Math.min(this.max, w * h > 5e6 ? 2 : 4); const F = this.fb = gl.createFramebuffer(), C = this.cb = gl.createRenderbuffer(), D = this.db = gl.createRenderbuffer();
     for (; ; n = 0) { // сглаживание не поддержано - обойдёмся без него
       gl.bindRenderbuffer(gl.RENDERBUFFER, C); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.RGBA16F, w, h); gl.bindRenderbuffer(gl.RENDERBUFFER, D); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h); gl.bindRenderbuffer(gl.RENDERBUFFER, null);
       st.bindFramebuffer(gl.FRAMEBUFFER, F); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, C); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, D); if (!n || gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) break;
     }
-    this.r.setRenderTargetFramebuffer(this.rt, F); this.n = n; let k = this.low ? 4 : 2; const L = this.low ? 5 : 7; this.mips = []; for (let i = 0; i < L; i++, k *= 2) { const a = Math.round(w / k), b = Math.round(h / k); if (Math.min(a, b) < 4) break; this.mips.push(new THREE.WebGLRenderTarget(a, b, o)); }
+    this.r.setRenderTargetFramebuffer(this.rt, F); this.n = n; let k = this.low ? 4 : 2; const L = this.low ? 5 : 7; this.mips = []; for (let i = 0; i < L; i++, k *= 2) { const a = Math.max(1, Math.round(w / k)), b = Math.max(1, Math.round(h / k)); if (i && Math.min(a, b) < 4) break; /* первый нужен всегда: свёрнутое окно бывает 1x1 */ this.mips.push(new THREE.WebGLRenderTarget(a, b, o)); }
     this.r.setRenderTarget(this.rt);
   }
   free() { const gl = this.gl; if (!this.fb) return; this.r.setRenderTarget(null); gl.deleteFramebuffer(this.fb); gl.deleteRenderbuffer(this.cb); gl.deleteRenderbuffer(this.db); this.r.properties.remove(this.rt); this.out.depthTexture?.dispose(); this.out.dispose(); this.ao?.dispose(); for (const m of this.mips) m.dispose(); }
