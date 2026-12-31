@@ -187,8 +187,11 @@ addEventListener('mouseup', e => { if (e.button === 1) orb.on = false; }); addEv
 const orbit = dt => { if (orb.on || !orb.x && !orb.y) return; orb.x = damp(Math.atan2(Math.sin(orb.x), Math.cos(orb.x)), 0, 3.2, dt); orb.y = damp(orb.y, 0, 3.2, dt); if (Math.abs(orb.x) + Math.abs(orb.y) < 0.002) orb.x = orb.y = 0; };
 // Управление наклоном телефона: только повороты вправо и влево, высотой ведает джойстик. Из углов датчика получаем направление "вверх" в осях экрана
 const tilt = { on: false, seen: false, x: 0, t0: null }, D2R = Math.PI / 180;
+// На сколько повёрнут экран относительно датчика. screen.orientation.angle на iPad отсчитан от горизонтального положения, а датчик - от вертикального, поэтому на устройствах Apple верим window.orientation, а без него - самой силе тяжести
+const APPLE = /iPad|iPhone|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1;
+const turned = (ux, uy) => { if (typeof window.orientation === 'number') return window.orientation; if (!APPLE) return screen.orientation?.angle ?? 0; if (Math.hypot(ux, uy) > 0.3) { const g = Math.atan2(ux, uy) / D2R, d = ((g - (tilt.side ?? 1e4) + 540) % 360 + 360) % 360 - 180; if (tilt.side === undefined || Math.abs(d) > 60) tilt.side = Math.round(g / 90) * 90; } return tilt.side ?? 0; };
 const tiltEv = e => {
-  if (e.beta === null || e.gamma === null) return; tilt.seen = true; const b = e.beta * D2R, g = e.gamma * D2R, ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b), a = (screen.orientation?.angle ?? window.orientation ?? 0) * D2R, sx = ux * Math.cos(a) - uy * Math.sin(a), v = -Math.asin(clamp(sx, -1, 1)); tilt.t0 ??= performance.now();
+  if (e.beta === null || e.gamma === null) return; tilt.seen = true; const b = e.beta * D2R, g = e.gamma * D2R, ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b), a = turned(ux, uy) * D2R, sx = ux * Math.cos(a) - uy * Math.sin(a), v = -Math.asin(clamp(sx, -1, 1)); tilt.t0 ??= performance.now();
   tilt.x = Math.sign(v) * clamp((Math.abs(v) - 3 * D2R) / (25 * D2R), 0, 1);
 };
 const tiltLab = () => { $('tilt').textContent = 'Turn by tilting: ' + (tilt.on ? 'on' : 'off'); $('dp').classList.toggle('v', tilt.on); $('tilt').setAttribute('aria-pressed', tilt.on); };
