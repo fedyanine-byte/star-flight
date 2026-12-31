@@ -15,6 +15,7 @@ export const STARS = [
   star('gro', 'Groombridge 34', 0.306, 44.02, 11.62, 'M1', 1.1e6), star('ind', 'Epsilon Indi', 22.056, -56.79, 11.87, 'K5', 1.7e6), star('cet', 'Tau Ceti', 1.734, -15.94, 11.91, 'G8', 2.0e6),
   star('kap', "Kapteyn's Star", 5.194, -45.02, 12.83, 'M1', 0.9e6), star('alt', 'Altair', 19.846, 8.87, 16.73, 'A7', 3.8e6), star('e82', '82 Eridani', 3.332, -43.07, 19.7, 'G6', 2.1e6),
   star('veg', 'Vega', 18.616, 38.78, 25.04, 'A0', 4.6e6), star('fom', 'Fomalhaut', 22.961, -29.62, 25.13, 'A3', 4.0e6),
+  Object.assign(star('ny', '2027', 8.1, 9, 3.2, 'G0', 5000, 'A Christmas tree nine kilometres tall with a burning star on top. Santa circles it with his space reindeer. No raiders come here.'), { tree: true, look: 'The New Year star', col: [1.15, 0.86, 0.52], hail: 'Happy New Year 2027!', fact: 'Santa is circling the tree with his space reindeer. Fly closer, no raiders come here' }),
   Object.assign(star('bh', 'Hecate', 3.1, 57, 16.5, 'X', 1.5e6, 'Light bends all the way around it. Fictional: real black holes are much farther away.'), { hole: true }),
   Object.assign(star('ang', 'Angel Star', 5.6, 31, 6.2, 'F8', 2.4e6, 'Two wings of glowing gas spread behind it, and two small planets, Veronika and Valeria, never leave each other. Fictional.'), { col: [1.22, 0.86, 0.80], light: [3.0, 2.38, 2.20], look: 'Rose-gold star', wings: true })];
 STARS.find(s => s.id === 'sir').col = [0.22, 0.48, 1.45];
@@ -98,7 +99,7 @@ export class Cosmos {
   }
   update(cam, dots = []) { // dots - планеты той же системы, видимые пока только точками
     this.uCam.value.copy(cam).divideScalar(LY); const p = this.near.attributes.position, f = this.near.attributes.info;
-    STARS.forEach((s, i) => { this.v.subVectors(s.pos, cam); const d = this.v.length(), ly = d / LY; this.v.divideScalar(d); p.setXYZ(i, this.v.x, this.v.y, this.v.z); const L = s.R * s.R / 4e12 * (s.cls[0] === 'A' ? 14 : s.cls[0] === 'M' ? 3 : 6); f.setXYZW(i, ...s.col, s.R / d > 0.0016 ? -1e-9 : -Math.min(30, L / (ly * ly + 0.02) * 3 + 0.12)); });
+    STARS.forEach((s, i) => { this.v.subVectors(s.pos, cam); const d = this.v.length(), ly = d / LY; this.v.divideScalar(d); p.setXYZ(i, this.v.x, this.v.y, this.v.z); const L = s.tree ? 2.4 : s.R * s.R / 4e12 * (s.cls[0] === 'A' ? 14 : s.cls[0] === 'M' ? 3 : 6); f.setXYZW(i, ...s.col, s.R / d > 0.0016 ? -1e-9 : -Math.min(30, L / (ly * ly + 0.02) * 3 + 0.12)); });
     for (let k = 0; k < 16; k++) { const b = dots[k], i = STARS.length + k; if (!b) { f.setXYZW(i, 0, 0, 0, -1e-9); continue; } this.v.subVectors(b.pos, cam); const a = b.R / this.v.length(); this.v.normalize(); p.setXYZ(i, this.v.x, this.v.y, this.v.z); f.setXYZW(i, ...b.dot, a > 0.0009 ? -1e-9 : -Math.min(1.6, 0.25 + a * a * 9e6)); }
     p.needsUpdate = f.needsUpdate = true;
   }

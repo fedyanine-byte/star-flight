@@ -102,17 +102,19 @@ export class BlackHole {
     const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, uniforms: u, defines: { STEPS: low ? 80 : 120, OUTR: '24.0' },
       vertexShader: 'uniform vec3 uRel; uniform float uR; varying vec3 vR; void main(){ vR=uRel/uR+position*24.6; gl_Position=projectionMatrix*viewMatrix*vec4(vR*uR,1.); }',
       fragmentShader: `uniform vec3 uO,uN,uX; uniform float uTime; uniform sampler2D tNoise; uniform samplerCube tSky; varying vec3 vR;
+        float gFw; // угол одного пикселя. Уровень текстуры считаем сами: внутри цикла видеокарта телефона угадывает его неверно, и диск становится дырявым
+        vec4 nz(vec2 u, float l){ return textureLod(tNoise,u,l); }
         vec4 disk(vec3 p, vec3 v){ float r=length(p); if(r<2.7||r>12.5) return vec4(0.); vec3 Z=cross(uX,uN); float a=atan(dot(p,Z),dot(p,uX)), w=2.6/pow(r,1.5);
-          float t=uTime*0.6, f1=fract(t*0.12), f2=fract(t*0.12+0.5), k=abs(1.0-2.0*f1); vec2 q=vec2(a/6.2831853,r*0.085); // вращение быстрее у внутреннего края; две фазы, чтобы узор не закручивался
-          float n1=texture2D(tNoise,vec2(q.x*1.0-w*(f1-0.5)*1.2-t*0.015,q.y*2.6)).r*0.55+texture2D(tNoise,vec2(q.x*2.0-w*(f1-0.5)*2.4-t*0.03,q.y*9.0)).g*0.45, n2=texture2D(tNoise,vec2(q.x*1.0-w*(f2-0.5)*1.2-t*0.015+0.5,q.y*2.6+0.3)).r*0.55+texture2D(tNoise,vec2(q.x*2.0-w*(f2-0.5)*2.4-t*0.03,q.y*9.0+0.6)).g*0.45;
+          float t=uTime*0.6, f1=fract(t*0.12), f2=fract(t*0.12+0.5), k=abs(1.0-2.0*f1), lw=log2(max(gFw*length(p-uO)*float(textureSize(tNoise,0).x)*0.22,1e-4))-0.5, l1=max(lw,0.0), l2=max(lw+1.8,0.0); vec2 q=vec2(a/6.2831853,r*0.085); // вращение быстрее у внутреннего края; две фазы, чтобы узор не закручивался
+          float n1=nz(vec2(q.x*1.0-w*(f1-0.5)*1.2-t*0.015,q.y*2.6),l1).r*0.55+nz(vec2(q.x*2.0-w*(f1-0.5)*2.4-t*0.03,q.y*9.0),l2).g*0.45, n2=nz(vec2(q.x*1.0-w*(f2-0.5)*1.2-t*0.015+0.5,q.y*2.6+0.3),l1).r*0.55+nz(vec2(q.x*2.0-w*(f2-0.5)*2.4-t*0.03,q.y*9.0+0.6),l2).g*0.45;
           float n=mix(n1,n2,k); vec3 tg=normalize(cross(uN,p)); float be=0.62/sqrt(r-1.0), D=1.0/(1.0+be*dot(tg,v)); D=clamp(D*sqrt(1.0-1.0/r),0.2,2.6); // к нам - ярче и голубее, от нас - тусклее
           float T=pow(2.7/r,0.75)*D; vec3 c=mix(vec3(1.0,0.22,0.04),vec3(1.0,0.62,0.28),smoothstep(0.18,0.55,T)); c=mix(c,vec3(1.0,0.95,0.92),smoothstep(0.55,1.05,T)); c=mix(c,vec3(0.7,0.85,1.25),smoothstep(1.1,1.9,T));
           float e=smoothstep(2.7,3.2,r)*smoothstep(12.5,7.0,r); return vec4(c*(0.10+1.5*smoothstep(0.25,0.85,n))*pow(D,2.2)*1.35*pow(3.0/r,1.3), clamp(e*(0.30+1.1*smoothstep(0.30,0.70,n)),0.0,0.97)); }
-        void main(){ vec3 rd=normalize(vR), p=uO; float b=dot(p,rd), h=b*b-dot(p,p)+OUTR*OUTR; if(h<0.0) discard; float s0=-b-sqrt(h), imp=length(p-rd*b); if(s0>0.0) p+=rd*s0;
+        void main(){ vec3 rd=normalize(vR), p=uO; gFw=max(length(dFdx(rd)),length(dFdy(rd))); float b=dot(p,rd), h=b*b-dot(p,p)+OUTR*OUTR; if(h<0.0) discard; float s0=-b-sqrt(h), imp=length(p-rd*b); if(s0>0.0) p+=rd*s0;
           vec3 v=rd, L=cross(p,v), col=vec3(0.); float h2=dot(L,L), A=1.0, y=dot(p,uN); bool hole=false;
           for(int i=0;i<STEPS;i++){ float r2=dot(p,p), r=sqrt(r2); if(r<1.0){ hole=true; break; } if(r>OUTR+0.5&&dot(p,v)>0.0) break; float dt=clamp((r-0.85)*0.13,0.025,1.6); if(r<13.0) dt=min(dt,max(abs(y)*0.75,0.045)+0.03*r);
-            v+=-1.5*h2*p/(r2*r2*r)*dt; vec3 q=p+v*dt; float y2=dot(q,uN); if(y*y2<0.0){ vec4 d=disk(mix(p,q,y/(y-y2)),normalize(v)); col+=A*d.rgb*d.a; A*=1.0-d.a; if(A<0.02) break; } p=q; y=y2; }
-          if(!hole&&A>0.02){ vec3 c=textureCube(tSky,normalize(v)).rgb; col+=A*c*c*0.65; } float edge=smoothstep(OUTR,OUTR*0.80,imp); gl_FragColor=vec4(col,max(edge,1.0-A));${OUT}
+            v+=-1.5*h2*p/(r2*r2*r)*dt; vec3 q=p+v*dt; float y2=dot(q,uN); if((y<0.0)!=(y2<0.0)){ vec4 d=disk(mix(p,q,y/(y-y2)),normalize(v)); col+=A*d.rgb*d.a; A*=1.0-d.a; if(A<0.02) break; } p=q; y=y2; }
+          if(!hole&&A>0.02){ vec3 c=textureLod(tSky,normalize(v),max(log2(gFw*float(textureSize(tSky,0).x)*0.5),0.0)).rgb; col+=A*c*c*0.65; } float edge=smoothstep(OUTR,OUTR*0.80,imp); gl_FragColor=vec4(col,max(edge,1.0-A));${OUT}
         }` })); m.frustumCulled = false; this.scene.add(m);
   }
   update(rel) { this.u.uRel.value.copy(rel); this.u.uO.value.copy(rel).multiplyScalar(-1.5 / this.def.R); }

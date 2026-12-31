@@ -3,6 +3,9 @@ import { NOTES } from './synth.js';
 const R = Math.random, rnd = (a, b) => a + R() * (b - a), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 // Аккорды хора (MIDI) от ре; что после чего может идти
 const CH = [[38, 50, 57, 62, 66, 69, 76], [43, 55, 59, 62, 66, 69, 74], [47, 54, 59, 62, 66, 69, 73], [45, 52, 57, 62, 64, 71, 76], [40, 52, 55, 62, 66, 67, 71], [42, 54, 57, 61, 64, 69, 73]], GO = [[1, 2, 3, 1, 5], [0, 3, 2, 4], [1, 4, 1, 3], [0, 0, 2, 1], [3, 1, 0], [1, 2, 1]], KEY = [0, -2, 3, 1, -3];
+// Jingle Bells (Джеймс Пирпонт, 1857): куплет и припев. Нота MIDI и длина в четвертях; ниже - бас и аккорд на каждый такт
+const JB = '67 1 76 1 74 1 72 1 67 3 67 .5 67 .5 67 1 76 1 74 1 72 1 69 4 69 1 77 1 76 1 74 1 71 4 79 1 79 1 77 1 74 1 76 4 67 1 76 1 74 1 72 1 67 4 67 1 76 1 74 1 72 1 69 3 69 1 69 1 77 1 76 1 74 1 79 1 79 1 79 1 79 1 81 1 79 1 77 1 74 1 72 2 79 2 ' + ['79 1 79 1 77 1 74 1 72 4', '76 1 74 1 74 1 76 1 74 2 79 2'].reverse().map((e, i) => '76 1 76 1 76 2 76 1 76 1 76 2 76 1 79 1 72 1.5 74 .5 76 4 77 1 77 1 77 1.5 77 .5 77 1 76 1 76 1 76 .5 76 .5 ' + e).join(' ');
+const BARS = (() => { const n = JB.split(' ').map(Number), B = []; let t = 0; for (let i = 0; i < n.length; i += 2) { (B[t >> 2] ||= []).push([n[i], t % 4, n[i + 1]]); t += n[i + 1]; } return B; })(), JC = 'CCCFFGGCCCCFFGGC' + 'CCCCFCDGCCCCFCGC', TRI = { C: [48, 64, 67, 72], F: [53, 65, 69, 72], G: [43, 65, 67, 71], D: [50, 66, 69, 72] };
 export class Sound {
   // on - эффекты, mu - музыка; прежняя общая настройка sf-sound = 0 выключала всё
   constructor() { const old = localStorage.getItem('sf-sound'), was = k => (localStorage.getItem(k) ?? old) !== '0'; this.on = was('sf-fx'); this.mu = was('sf-music'); this.x = null; this.next = 0; this.B = {}; this.gust = [0.5, 0.5, 0.5]; this.gt = [0, 0, 0]; this.gg = [0.5, 0.5, 0.5]; this.jobs = new Map(); this.id = 0; this.vol = 0.85; }
@@ -82,6 +85,14 @@ export class Sound {
     if (R() < 0.6) { let t = at + rnd(3, 5); const hi = c.slice(3).map(m => m + 12).filter(m => m >= 74 && m <= 87); for (let k = 2 + R() * 3 | 0, m = R() * hi.length | 0; k-- && t < at + T - 1; m = clamp(m + (R() < 0.5 ? -1 : 1), 0, hi.length - 1)) { const L = rnd(1.4, 2.6); this.sing(hi[m], 0.36, t, 0.8, L, 2.6); t += L + 0.7; } } // одинокий высокий голос
     const b = this.B.bell?.[0]; if (b) for (let t = at + rnd(0.5, 3), k = 0; t < at + T; t += k ? rnd(0.24, 0.42) : rnd(2.5, 5), k = k ? k - 1 : R() * 4 | 0) { const m = c[3 + R() * 4 | 0] + 12, g = this.G(rnd(0.05, 0.13) * (this.rev ? 2 : 1), this.pan(rnd(-0.8, 0.8), this.busM)); this.src(this.rev ? this.flip(b) : b, g, { rate: 2 ** ((m - 72) / 12), at: t }); }
   }
+  // Такт рождественской песни: колокольчики, бас, аккорды и бубенцы саней. Своя шина, чтобы хор не спорил с мелодией
+  jingle(n, k) {
+    if (!this.jb) { const x = this.x, d = x.createDelay(1); this.jb = this.G(0, this.duckM); d.delayTime.value = 0.225; d.connect(this.G(0.28, d)); d.connect(this.G(0.35, this.jb)); this.jd = this.G(0.5, d); this.bar = 16; this.jt = 0; } this.jb.gain.setTargetAtTime(k * 0.62, n, 0.6); const b = this.B.bell?.[0]; if (!k || !b || !this.mu) { this.jt = 0; return; } if (this.jt > n + 0.35) return;
+    const x = this.x, Q = 0.30, at = Math.max(n + 0.08, this.jt || n + 0.6), i = this.bar % 32, [bass, ...tri] = TRI[JC[i]], ding = (m, v, t, p = 0) => { const g = this.G(v, this.pan(p, this.jb)); g.connect(this.jd); this.src(b, g, { rate: 2 ** ((m - 72) / 12), at: t }); }; this.jt = at + 4 * Q; this.bar = this.bar === 31 ? 0 : this.bar + 1;
+    for (const [m, t, d] of BARS[i]) { const h = at + t * Q + rnd(0, 0.008); ding(m, 0.40, h, -0.1); ding(m + 12, 0.17, h, 0.25); const g = this.G(0, this.jb), o = this.osc('triangle', 440 * 2 ** ((m - 69) / 12), g); g.gain.setValueAtTime(0, h); g.gain.linearRampToValueAtTime(0.055, h + 0.03); g.gain.setTargetAtTime(0, h + d * Q * 0.8, 0.06); o.stop(h + d * Q + 0.5); }
+    for (let q = 0; q < 4; q++) { const t = at + q * Q; if (q % 2) for (const m of tri) ding(m, 0.075, t, (m - 68) * 0.08); else { const g = this.G(0, this.jb), o = this.osc('triangle', 440 * 2 ** (((q ? bass + (bass > 47 ? -5 : 7) : bass) - 69) / 12), g); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.26, t + 0.012); g.gain.exponentialRampToValueAtTime(1e-3, t + 0.5); o.stop(t + 0.55); }
+      if (!this.jn) { const c = this.jn = x.createBuffer(1, x.sampleRate * 0.25 | 0, x.sampleRate), a = c.getChannelData(0); for (let j = 0; j < a.length; j++) { const s = j / x.sampleRate; let v = (R() * 2 - 1) * 0.35; for (const f of [5210, 6370, 7450, 8830, 9940]) v += Math.sin(6.2832 * f * s + f) * 0.2; a[j] = v * Math.exp(-s * 26) * Math.min(1, s * 900); } } for (const [o, v] of [[0, 0.15], [0.5, 0.07]]) this.src(this.jn, this.G(v, this.pan(0.35, this.jb)), { at: t + o * Q, rate: rnd(0.97, 1.03) }); }
+  }
   // s: power, v, air 0..1, cave, chord - тональность, sea - доля воды вокруг, coast - близость берега, h - высота над морем
   update(s) {
     if (!this.run()) return; const n = this.x.currentTime; if (n < this.next) return; this.next = n + 0.05; const S = (p, v, k = 0.15) => p.setTargetAtTime(v, n, k), w = clamp(Math.log10(Math.max(s.v, 1) / 3e5) / 6), a = s.air * Math.min(1, s.v / 900), wide = s.cave || s.deep ? 0 : 1;
@@ -94,7 +105,7 @@ export class Sound {
     { const r = (s.rain || 0) * wide; S(this.rainG[0].gain, 0.55 * r * (0.85 + 0.3 * g1), 0.5); S(this.rainG[1].gain, 0.40 * r * (0.7 + 0.6 * g0), 0.5); }
     // море тише с высотой, прибой слышен у берега
     const near = s.air * wide * Math.exp(-Math.max(0, s.h) / 420); S(this.surfG[1].gain, 0.72 * near * s.coast, 0.4); S(this.surfG[0].gain, 0.5 * near * s.sea * (1 - 0.6 * s.coast), 0.4); S(this.sky.gain, wide * clamp(s.air * 1.4), 0.3);
-    S(this.music.gain, s.deep ? 0.12 : 0.27 - 0.09 * s.air, 1); S(this.wet.gain, s.cave || s.deep ? 0.9 : 0.3, 0.5); if (s.deep && R() < 0.10) this.ping(240 + R() * 420, 0.02 + R() * 0.02, 0.18 + R() * 0.2); if (this.mu) this.compose(n, s.chord); if (s.cave && R() < 0.07) this.ping(900 + R() * 1900, 0.03 + R() * 0.04, 0.5 + R());
+    S(this.music.gain, s.jingle > 0 ? 0 : s.deep ? 0.12 : 0.27 - 0.09 * s.air, 1); S(this.wet.gain, s.cave || s.deep ? 0.9 : 0.3, 0.5); if (s.deep && R() < 0.10) this.ping(240 + R() * 420, 0.02 + R() * 0.02, 0.18 + R() * 0.2); if (s.jingle > 0 || this.jb) this.jingle(n, s.jingle || 0); if (this.mu && !(s.jingle > 0)) this.compose(n, s.chord); if (s.cave && R() < 0.07) this.ping(900 + R() * 1900, 0.03 + R() * 0.04, 0.5 + R());
   }
 }
 document.addEventListener('visibilitychange', () => { const s = Sound.i; if (!s?.x) return; document.hidden ? s.x.suspend() : s.any && s.x.resume(); });
